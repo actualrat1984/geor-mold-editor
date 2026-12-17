@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanMask, DEFAULT_MASK_SETTINGS, type Mold, Molds, maskFromImage } from "./mold";
 import { nestRings } from "./mold-apply";
+import { initMoldPolitics } from "./mold-politics";
 
 /** A sea-blue image with a parchment island, a dark coastline, a lake and a black label in the sea */
 function picture(width = 120, height = 80) {
@@ -71,5 +72,26 @@ describe("Ge'or molds", () => {
     const polygons = nestRings([square(0, 10), square(2, 8), square(4, 6), square(20, 22)]);
     expect(polygons.map(p => p.length).sort()).toEqual([1, 1, 2]);
     expect(polygons.find(p => p.length === 2)![1]).toEqual(square(2, 8));
+  });
+
+  it("initializes required pack arrays and Wildlands defaults in initMoldPolitics", () => {
+    const prevPack = globalThis.pack;
+    try {
+      globalThis.pack = { cells: { i: [0, 1, 2, 3] } } as unknown as typeof pack;
+      initMoldPolitics();
+      expect(pack.cells.s).toBeInstanceOf(Int16Array);
+      expect(pack.cells.s).toHaveLength(4);
+      expect(pack.cells.good).toBeInstanceOf(Uint16Array);
+      expect(pack.cells.market).toBeInstanceOf(Uint16Array);
+      expect(pack.cells.prosperity).toBeInstanceOf(Uint8Array);
+      expect(pack.cells.development).toBeInstanceOf(Uint8Array);
+      expect(pack.events).toEqual([]);
+      expect(pack.journeys).toEqual([]);
+      expect(pack.relief).toEqual([]);
+      expect(pack.cultures[0].base).toBe("english");
+      expect(pack.cultures[0].type).toBe("Generic");
+    } finally {
+      globalThis.pack = prevPack;
+    }
   });
 });

@@ -9,7 +9,9 @@ const bordersRenderer = (layer: Layer) => {
 
   const statePath: string[] = [];
   const provincePath: string[] = [];
-  const checked: { [key: string]: boolean } = {};
+  const checkedState = new Set<number>();
+  const checkedProv = new Set<number>();
+  const edgeKey = (a: number, b: number, cell: number) => (a * 4096 + b) * 1048576 + cell;
 
   const isLand = (cellId: number) => cells.h[cellId] >= 20;
 
@@ -25,14 +27,15 @@ const bordersRenderer = (layer: Layer) => {
         return (
           neibProvinceId &&
           provinceId > neibProvinceId &&
-          !checked[`prov-${provinceId}-${neibProvinceId}-${cellId}`] &&
+          !checkedProv.has(edgeKey(provinceId, neibProvinceId, cellId)) &&
           cells.state[neibId] === stateId
         );
       });
 
       if (provToCell !== undefined) {
-        const addToChecked = (cellId: number) => {
-          checked[`prov-${provinceId}-${cells.province[provToCell]}-${cellId}`] = true;
+        const neibProv = cells.province[provToCell];
+        const addToChecked = (cId: number) => {
+          checkedProv.add(edgeKey(provinceId, neibProv, cId));
         };
         const border = getBorder({
           type: "province",
@@ -52,12 +55,13 @@ const bordersRenderer = (layer: Layer) => {
     // if cell is on state border
     const stateToCell = cells.c[cellId].find(neibId => {
       const neibStateId = cells.state[neibId];
-      return isLand(neibId) && stateId > neibStateId && !checked[`state-${stateId}-${neibStateId}-${cellId}`];
+      return isLand(neibId) && stateId > neibStateId && !checkedState.has(edgeKey(stateId, neibStateId, cellId));
     });
 
     if (stateToCell !== undefined) {
-      const addToChecked = (cellId: number) => {
-        checked[`state-${stateId}-${cells.state[stateToCell]}-${cellId}`] = true;
+      const neibSt = cells.state[stateToCell];
+      const addToChecked = (cId: number) => {
+        checkedState.add(edgeKey(stateId, neibSt, cId));
       };
       const border = getBorder({
         type: "state",

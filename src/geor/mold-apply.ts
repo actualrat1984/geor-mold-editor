@@ -37,13 +37,53 @@ const area = (ring: Ring) =>
 
 /** Boundary rings of one group into polygons with holes: a ring inside an odd number of others is a hole */
 export function nestRings(rings: Ring[]): Ring[][] {
-  const depth = rings.map(ring => rings.filter(other => other !== ring && inside(ring[0], other)).length);
-  const outers = rings.map((ring, i) => (depth[i] % 2 ? null : [ring])).filter((p): p is Ring[] => !!p);
-  rings.forEach((ring, i) => {
-    if (!(depth[i] % 2)) return;
-    const holder = outers.filter(([outer]) => inside(ring[0], outer)).sort((a, b) => area(a[0]) - area(b[0]))[0];
-    holder?.push(ring);
+  const boxes = rings.map(ring => {
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const [x, y] = ring[i];
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+    return [minX, minY, maxX, maxY] as const;
   });
+  const inBox = (pt: Point, b: readonly [number, number, number, number]) =>
+    pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3];
+
+  const depth = rings.map((ring, idx) => {
+    const pt = ring[0];
+    let count = 0;
+    for (let j = 0; j < rings.length; j++) {
+      if (j !== idx && inBox(pt, boxes[j]) && inside(pt, rings[j])) count++;
+    }
+    return count;
+  });
+  const outers: Ring[][] = [];
+  const outerIdx: number[] = [];
+  for (let i = 0; i < rings.length; i++) {
+    if (!(depth[i] % 2)) {
+      outers.push([rings[i]]);
+      outerIdx.push(i);
+    }
+  }
+  const outerAreas = outers.map(([outer]) => area(outer));
+  for (let i = 0; i < rings.length; i++) {
+    if (!(depth[i] % 2)) continue;
+    const pt = rings[i][0];
+    let best = -1;
+    let bestArea = Infinity;
+    for (let k = 0; k < outers.length; k++) {
+      if (outerAreas[k] < bestArea && inBox(pt, boxes[outerIdx[k]]) && inside(pt, outers[k][0])) {
+        best = k;
+        bestArea = outerAreas[k];
+      }
+    }
+    if (best >= 0) outers[best].push(rings[i]);
+  }
   return outers;
 }
 
@@ -81,8 +121,13 @@ export function buildWorldPatch(): WorldPatch {
     const stateId = Number(type.slice(1));
     const rings = polygons
       .map(points => {
-        const ring = (points as number[][]).map(toWorld);
-        if (ring[0][0] !== ring.at(-1)![0] || ring[0][1] !== ring.at(-1)![1]) ring.push(ring[0]);
+        const ring: Ring = [];
+        for (const p of points as number[][]) {
+          const wp = toWorld(p);
+          const prev = ring.at(-1);
+          if (!prev || prev[0] !== wp[0] || prev[1] !== wp[1]) ring.push(wp);
+        }
+        if (ring.length >= 2 && (ring[0][0] !== ring.at(-1)![0] || ring[0][1] !== ring.at(-1)![1])) ring.push(ring[0]);
         return ring;
       })
       .filter(ring => ring.length >= 4);

@@ -26,9 +26,14 @@ const overlaps = (a: DOMRect, b: DOMRect) =>
 export function declutterLabels(container: Element): void {
   const texts = [...container.querySelectorAll<SVGTextElement>(":scope > g > text")];
   for (const text of texts) text.style.removeProperty("visibility");
+  const vw = window.innerWidth || 1920;
+  const vh = window.innerHeight || 1080;
   const items = texts
     .map(text => ({ text, box: text.getBoundingClientRect(), rank: rank(text) }))
-    .filter(({ box }) => box.width > 0 && box.height > 0)
+    .filter(
+      ({ box }) =>
+        box.width > 0 && box.height > 0 && box.right >= 0 && box.left <= vw && box.bottom >= 0 && box.top <= vh
+    )
     .sort((a, b) => a.rank - b.rank || b.box.height - a.box.height || b.box.width - a.box.width);
 
   // a coarse grid of placed boxes keeps the check cheap for hundreds of names

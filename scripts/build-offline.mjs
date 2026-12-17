@@ -11,12 +11,12 @@ const NAME = "Geor-Mold-Editor.html";
 const SKIP = /textures\/(.*-big\.(jpg|png)|plaster\.jpg|soiled-paper-vertical\.png|gray-paper\.jpg)$|preview\.png$|dropbox|manifest|sw\.js/;
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".avif": "image/avif", ".json": "application/json", ".webp": "image/webp" };
 
-execFileSync("npx", ["vite", "build", "--mode", "offline"], { stdio: "inherit" });
+execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--mode", "offline"], { stdio: "inherit" });
 
 const walk = dir => readdirSync(dir).flatMap(name => (statSync(join(dir, name)).isDirectory() ? walk(join(dir, name)) : [join(dir, name)]));
 const assets = {};
 for (const file of walk("public")) {
-  const key = "./" + file.slice("public/".length);
+  const key = "./" + file.slice("public/".length).replace(/\\/g, "/");
   const type = MIME[extname(file)];
   if (!type || SKIP.test(key)) continue;
   const bytes = readFileSync(file);

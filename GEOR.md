@@ -21,9 +21,11 @@ removed. Atlas nations come back as locked states with their atlas names, colour
 in `options.map.geor`, so they are saved in the `.map` file and Apply to worldmap still works after reopening it.
 
 Molds use 200,000 cells (the atlas asks for 300,000 for the whole planet), beyond the Points slider's 100,000, so
-borders can be drawn at county scale. Generating takes longer: about 25 s for a nation's region and 40 s for the
-planet. Trees and grass show at 20% density (none on the planet), the ice layer starts off, and labels and relief
-redraw once a zoom settles (the "speed" performance preset, now the default), which keeps panning smooth.
+borders can be drawn at county scale. Generating a mold skips political/society/economy/military steps and materializes
+atlas nations in one batched pass (`src/geor/mold-politics.ts`), taking ~1–2 s for a region and ~3–9 s end-to-end for
+the whole 300k-cell planet (down from ~25 s / ~40 s). Trees and grass show at 20% density (none on the planet), the ice
+layer starts off, `stateHalos` auto-disables on large molds (`> 80` nations or `> 100,000` cells), and labels and relief
+redraw once a zoom settles (the "speed" performance preset, now the default), keeping panning smooth.
 
 ## GPU map layers
 

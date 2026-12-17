@@ -41,7 +41,9 @@ class HeightmapModule {
       90000: 0.9964,
       100000: 0.9973
     };
-    return blobPowerMap[cells] || 0.98;
+    if (blobPowerMap[cells]) return blobPowerMap[cells];
+    if (cells > 100000) return Math.min(0.9994, 1 - (1 - 0.9973) * Math.sqrt(100000 / cells));
+    return 0.98;
   }
 
   private getLinePower(cells: number): number {
@@ -61,7 +63,9 @@ class HeightmapModule {
       100000: 0.93
     };
 
-    return linePowerMap[cells] || 0.81;
+    if (linePowerMap[cells]) return linePowerMap[cells];
+    if (cells > 100000) return Math.min(0.96, 0.93 + 0.015 * Math.log2(cells / 100000));
+    return 0.81;
   }
 
   private getPointInRange(range: string, length: number): number | undefined {
@@ -103,8 +107,8 @@ class HeightmapModule {
       } while (this.heights[start] + h > 90 && limit < 50);
       change[start] = h;
       const queue = [start];
-      while (queue.length) {
-        const q = queue.shift() as number;
+      for (let head = 0; head < queue.length; head++) {
+        const q = queue[head];
 
         for (const c of grid.cells.c[q]) {
           if (change[c]) continue;
@@ -113,7 +117,9 @@ class HeightmapModule {
         }
       }
 
-      this.heights = this.heights.map((h, i) => lim(h + change[i]));
+      for (let i = 0; i < this.heights.length; i++) {
+        if (change[i]) this.heights[i] = lim(this.heights[i] + change[i]);
+      }
     };
 
     const desiredHillCount = getNumberInRange(count);
@@ -140,8 +146,8 @@ class HeightmapModule {
       } while (this.heights[start] < 20 && limit < 50);
 
       const queue = [start];
-      while (queue.length) {
-        const q = queue.shift() as number;
+      for (let head = 0; head < queue.length; head++) {
+        const q = queue[head];
         h = h ** this.blobPower * (Math.random() * 0.2 + 0.9);
         if (h < 1) return;
 
