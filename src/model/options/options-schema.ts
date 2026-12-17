@@ -308,7 +308,10 @@ export const mapSchema = z.strictObject({
         subpixels: z.array(z.number().int()).optional()
       })
       .optional(),
-    landSubdivision: z.number().int().min(1).max(3).optional()
+    landSubdivision: z.number().int().min(1).max(3).optional(),
+    refine: z
+      .array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number().int().min(2).max(16)]))
+      .optional()
   }),
   geography,
   climate,

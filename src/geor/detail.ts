@@ -41,13 +41,25 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
 }
 
 // Replace coincident simulation points, keeping the surrounding terrain and the original grid for climate.
-export function refineLand(detail: Detail, cells: { p: Point[]; g: number[]; h: number[] }): void {
+export function refineLand(
+  detail: Detail,
+  cells: { p: Point[]; g: number[]; h: number[] },
+  fineSide?: (x: number, y: number) => number // Ge'or Add detail: land cells per grid cell side at a grid point
+): void {
   const { width, height, pixels } = detail;
   const sx = options.map.graph.width / width,
     sy = options.map.graph.height / height;
+  const centre = (i: number) => [((i % width) + 0.5) * sx, (Math.floor(i / width) + 0.5) * sy] as const;
+  // land the user refined finer than a pixel keeps its own cells
+  const finer = (pixel: number) => {
+    if (pixel < 0 || !fineSide) return false;
+    const parent = Grid.findCell(...centre(pixel - 1));
+    return grid.cells.h[parent] >= 20 && grid.spacing / fineSide(...grid.points[parent]) < Math.max(sx, sy);
+  };
+  const used = fineSide ? pixels.filter(pixel => !finer(pixel)) : pixels;
   const covered = new Uint8Array(width * height);
-  for (const pixel of pixels) covered[Math.abs(pixel) - 1] = 1;
-  for (const pixel of detail.subpixels ?? []) covered[pixel] = 2;
+  for (const pixel of used) covered[Math.abs(pixel) - 1] = 1;
+  for (const pixel of detail.subpixels ?? []) if (covered[pixel]) covered[pixel] = 2;
   let at = 0;
   for (let i = 0; i < cells.p.length; i++) {
     const [x, y] = cells.p[i];
@@ -57,10 +69,9 @@ export function refineLand(detail: Detail, cells: { p: Point[]; g: number[]; h: 
     cells.h[at++] = cells.h[i];
   }
   cells.p.length = cells.g.length = cells.h.length = at;
-  for (const pixel of pixels) {
+  for (const pixel of used) {
     const i = Math.abs(pixel) - 1;
-    const x = ((i % width) + 0.5) * sx,
-      y = (Math.floor(i / width) + 0.5) * sy;
+    const [x, y] = centre(i);
     const parent = Grid.findCell(x, y);
     const height = pixel > 0 ? Math.max(20, grid.cells.h[parent]) : Math.min(19, grid.cells.h[parent]);
     const radius = covered[i] === 2 ? 1 : 0;

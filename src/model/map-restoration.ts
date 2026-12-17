@@ -95,6 +95,20 @@ class MapRestorationModule {
     });
   }
 
+  /** Ge'or: rebuild the cells on the same grid after `change` edits the graph options (Add detail); data carries over */
+  regraph(change: () => void): void {
+    this.transaction(() => {
+      change();
+      const snapshot = this.snapshot();
+      pack = { ...pack };
+      Pack.generate();
+      Features.markupPack();
+      GraphOverride.restore();
+      this.restore(snapshot, { rivers: "restore", previousHeights: grid.cells.h });
+      Ice.generate();
+    });
+  }
+
   /**
    * Run a rebuild of the map; if it throws, the map is put back as it was and the error rethrown.
    * The rebuild must assign a new `pack` object rather than change the old one, as `applyHeights` and Resample do
@@ -182,6 +196,7 @@ class MapRestorationModule {
 
   /** A burg placed off the restored roads cannot trade: it takes a road to them */
   private reconnectBurgs(): void {
+    if (!pack.routes?.length) return; // Ge'or: no roads to reach, and each search would scan the whole land
     Routes.connect(...pack.burgs.filter(burg => burg.i && !burg.removed).map(burg => burg.cell));
   }
 

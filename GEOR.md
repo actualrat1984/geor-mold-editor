@@ -46,6 +46,10 @@ WebGL2 or with `localStorage.setItem("geor-gl", "off")`. Relief icons cannot be 
 
 Every mold splits each land grid cell into side × side packed cells (2×2 for a region, 3×3 for the planet; `Molds.landSubdivision`, kept in `map.graph.landSubdivision`). Sub-cells get a fixed jitter (the same map always gets the same cells) and heights interpolated from the neighbouring grid cells, so dense land slopes and drains; rivers take each cell's rain in proportion to its area. On a GTX 1050 Ti: Grimmel 568,717 cells (from 146,755) in 13 s, the planet 607,419 land cells (from about 110,000) in under 10 s, with zoom and pan costing the same as before (about 0.09 s and 0.12 s of main-thread work).
 
+### Add detail: finer cells where you work
+
+The **Add detail** button (next to Apply to worldmap) lets you drag a box over any map, the whole world included, and pick a cell size (about 16, 9, 5 or 4 km on the planet). Land grid cells whose centre is in the box are split into up to 16 × 16 cells; the boxes are kept in `map.graph.refine` as `[left, top, right, bottom, side]` and replayed by `Pack.generate()` when a map loads, with their own fixed jitter so the cells outside a box never move. Inside a box the fine cells replace the atlas border pixels (`refineLand` in `detail.ts`), except on water. The map is rebuilt on the same grid by `MapRestoration.regraph()`: nations, rivers, relief and edits carry over, and `map.geor.origin` is remapped so Apply to worldmap still sends only what you changed. A map without roads skips reconnecting capitals to roads, which took 47 s on the planet. On a GTX 1050 Ti one box over central Erisdar (+35,000 cells at 5 km) takes about 10 s. Making a submap drops the boxes. The menu refuses sizes that would pass 2 million cells.
+
 ## Names and borders on every map
 
 These apply to every map the editor opens, not only molds:
@@ -80,6 +84,7 @@ it in the same folder as `Geor-Atlas-*.html`. `npm run dev` still runs the norma
 - Small hooks marked `Ge'or` in `heightmap-generator.ts` (mold heights), `generation-pipeline.ts` (last step),
   `options-model.ts` (cell count, latitude, default performance preset), `draw-burg-icons.ts` (placeholder capitals), `labels-renderer.ts`, `draw-borders.ts`, `zoom.ts`, `labels-generator.ts` and `default-styles.json` (names and borders above), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
   and `shell.ts` (`warnIfServerless` allows the offline file).
+- `src/geor/detail-tool.ts` (Add detail), `map-restoration.ts` (`regraph`), `pack-generator.ts` and `resample.ts` (`map.graph.refine`).
 - `src/geor/gl/map-gl.ts` (GPU map ground), hooked in `layers.ts`, `zoom.ts`, `style-writer.ts`, `export.ts` and `draw-relief-icons.ts`.
 - `vite.config.ts` (`--mode offline`) and `scripts/build-offline.mjs`.
 

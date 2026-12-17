@@ -44,6 +44,14 @@ class PackModule {
       return Math.max(SEA_LEVEL, Math.min(100, Math.round(sum / weights)));
     };
 
+    // Ge'or: boxes the user asked to hold finer land ("Add detail"), as [left, top, right, bottom, side]
+    const refine = options.map.graph.refine ?? [];
+    const refineSide = (x: number, y: number) => {
+      let s = 0;
+      for (const [l, t, r, b, n] of refine) if (x >= l && x <= r && y >= t && y <= b && n > s) s = n;
+      return s;
+    };
+
     const addNewPoint = (gridCellId: number, x: number, y: number, height: number) => {
       newCells.p.push([x, y]);
       newCells.g.push(gridCellId);
@@ -72,6 +80,23 @@ class PackModule {
               Math.round((height + gridCells.h[e]) / 2)
             );
           }
+        continue;
+      }
+      const fine = refine.length && height >= SEA_LEVEL ? refineSide(x, y) : 0;
+      if (fine > side) {
+        const step = spacing / fine;
+        for (let a = 0; a < fine; a++) {
+          for (let b = 0; b < fine; b++) {
+            const sub = i * 1024 + a * 32 + b + 0.37; // its own hash: cells outside the boxes keep their places
+            const px = rn(x + (a + 0.5 - fine / 2) * step + jitter(sub) * step * 0.6, 3);
+            const py = rn(y + (b + 0.5 - fine / 2) * step + jitter(sub + 0.5) * step * 0.6, 3);
+            if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue;
+            const key = px * 1e6 + py;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            addNewPoint(i, px, py, interpolate(i, px, py));
+          }
+        }
         continue;
       }
       if (splitLand && height >= SEA_LEVEL) {
@@ -110,20 +135,20 @@ class PackModule {
     // Ge'or: replay the saved fine grid before triangulation.
     const detail = options.map.graph.detail;
     const expected = options.map.geor?.origin.length;
-    if (!detail && expected && side === 2 && !legacyEdges && newCells.p.length !== expected) {
+    if (!detail && !refine.length && expected && side === 2 && !legacyEdges && newCells.p.length !== expected) {
       this.generate(true);
       return;
     }
-    if (detail) refineLand(detail, newCells);
+    if (detail) refineLand(detail, newCells, refine.length ? refineSide : undefined);
     const { cells, vertices } = calculateVoronoi(newCells.p, boundary);
     pack.vertices = vertices as PackedGraph["vertices"];
     pack.cells = cells as unknown as PackedGraph["cells"];
     pack.cells.p = newCells.p;
     pack.cells.g = Uint32Array.from(newCells.g) as unknown as number[]; // parent grid cell of every packed cell
     pack.cells.h = Uint8Array.from(newCells.h);
-    pack.cells.area = (detail ? new Float32Array(cells.i.length) : new Uint16Array(cells.i.length)).map((_, cellId) =>
-      Math.min(Math.abs(polygonArea(this.getPolygon(cellId))), TYPED_ARRAY_MAX.UINT16)
-    );
+    pack.cells.area = (
+      detail || refine.length ? new Float32Array(cells.i.length) : new Uint16Array(cells.i.length)
+    ).map((_, cellId) => Math.min(Math.abs(polygonArea(this.getPolygon(cellId))), TYPED_ARRAY_MAX.UINT16));
   }
 
   /** generate does clean pack graph so clear data where required */
