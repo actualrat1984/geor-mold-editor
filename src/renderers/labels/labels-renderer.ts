@@ -4,6 +4,7 @@ import { Layers } from "@/renderers/layers";
 import { Scene, ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
 import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
+import { declutterLabels } from "./declutter";
 import { getLabelsData } from "./label-data";
 import { renderLabelGroups } from "./label-groups";
 import { createLabelElements } from "./label-markup";
@@ -87,6 +88,7 @@ function reconcileLabels(context: ViewportRenderContext): void {
   if (!labels || !textPaths) return;
 
   for (const group of options.map.labels.groups) reconcileGroup(labels, textPaths, group.name, context);
+  if (context.root === document) declutterLabels(labels); // Ge'or: overlapping names give way, see declutter.ts
 }
 
 function reconcileGroup(labels: Element, textPaths: Element, groupName: string, context: ViewportRenderContext): void {

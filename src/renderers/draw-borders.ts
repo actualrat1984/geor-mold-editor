@@ -1,4 +1,5 @@
 import { select } from "d3";
+import { applyBorderSizes } from "@/renderers/border-sizes";
 import type { Layer } from "@/renderers/layer";
 import { log } from "@/utils/logger";
 
@@ -75,6 +76,7 @@ const bordersRenderer = (layer: Layer) => {
   select(layer.getEl()).attr("fill", "none").selectAll("path").remove();
   select(layer.getChild("stateBorders")).append("path").attr("d", statePath.join(" "));
   select(layer.getChild("provinceBorders")).append("path").attr("d", provincePath.join(" "));
+  applyBorderSizes(); // Ge'or: at the current zoom
 
   function getBorder({
     type,

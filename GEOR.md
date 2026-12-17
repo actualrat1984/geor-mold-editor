@@ -25,10 +25,21 @@ borders can be drawn at county scale. Generating takes longer: about 25 s for a 
 planet. Trees and grass show at 20% density (none on the planet), the ice layer starts off, and labels and relief
 redraw once a zoom settles (the "speed" performance preset, now the default), which keeps panning smooth.
 
-Nation names fit inside their nation however small it is (mold label groups may shrink below the generator's usual
-minimum) and appear at the first zoom where they are readable: groups `mold-z1`, `mold-z2`, `mold-z4`, `mold-z8` and
-`mold-z16`. Change their ranges in the Labels editor, or move a nation's name to another group. The placeholder capitals
-have no icons and no names.
+## Names and borders on every map
+
+These apply to every map the editor opens, not only molds:
+
+- Names never overlap. After each zoom or pan the names on screen are checked in order of importance (nations,
+  added labels, provinces, capitals, cities, towns, rivers, routes; larger before smaller) and a name that would
+  collide with one already placed is hidden until zooming gives it room (`src/renderers/labels/declutter.ts`).
+- Names grow with the square root of the zoom (the labels style's zoom size defaults to "geometric"), so zooming in
+  spreads them apart and reveals smaller nations. Nation names stay at every zoom (the state label group has no
+  maximum zoom).
+- Borders keep their width and dash pattern on screen at every zoom; the Style editor sets them as seen at zoom 1
+  (`src/renderers/border-sizes.ts`).
+- The map zooms to 60 (it was 20). A browser still on the old maximum of 20 moves to 60.
+
+In molds the placeholder capitals carry the tag `geor.placeholder`: they draw no icon and no name.
 
 ## Build the offline file
 
@@ -45,7 +56,7 @@ it in the same folder as `Geor-Atlas-*.html`. `npm run dev` still runs the norma
 - `src/geor/`: molds (`mold.ts`), politics and atlas nations (`mold-politics.ts`), the dialogs and the atlas hand-off
   (`mold-dialog.ts`), the world-map patch (`mold-apply.ts`).
 - Small hooks marked `Ge'or` in `heightmap-generator.ts` (mold heights), `generation-pipeline.ts` (last step),
-  `options-model.ts` (cell count, latitude, default performance preset), `fit-state-label.ts` (smaller minimum for mold names), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
+  `options-model.ts` (cell count, latitude, default performance preset), `draw-burg-icons.ts` (placeholder capitals), `labels-renderer.ts`, `draw-borders.ts`, `zoom.ts`, `labels-generator.ts` and `default-styles.json` (names and borders above), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
   and `shell.ts` (`warnIfServerless` allows the offline file).
 - `vite.config.ts` (`--mode offline`) and `scripts/build-offline.mjs`.
 

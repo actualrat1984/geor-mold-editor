@@ -122,7 +122,7 @@ class OptionsModel {
         onLoad: "random",
         debug: [],
         language: "",
-        zoomExtent: { min: 1, max: 20 },
+        zoomExtent: { min: 1, max: 60 }, // Ge'or: fine molds need deeper zoom than 20
         viewport: null,
         autosave: { interval: 15, remind: true },
         ui: {
@@ -242,6 +242,7 @@ class OptionsModel {
 
     options = parseSections<OptionsData>(optionsSchema, this.getDefaultOptions(), source, "Options.restore");
     delete options.map.viewOnly; // kept by earlier versions
+    if (options.app.zoomExtent.max === 20) options.app.zoomExtent.max = 60; // Ge'or: the old default, too shallow for molds
     this.repairSets();
     this.setGraphSize(Pins.valueOr("mapWidth", window.innerWidth), Pins.valueOr("mapHeight", window.innerHeight));
     log.setDebug(options.app.debug);

@@ -7,16 +7,12 @@ import { Provinces } from "@/model/political/provinces-generator";
 import { States } from "@/model/political/states-generator";
 import { Cultures } from "@/model/society/cultures-generator";
 import { Religions } from "@/model/society/religions-generator";
-import { fitStateLabel } from "@/renderers/labels/fit-state-label";
-import { getGroupStyle } from "@/renderers/labels/label-groups";
 import { Layers } from "@/renderers/layers";
 import { type Mold, Molds } from "./mold";
 
 const MOLD_LAYERS = ["biomes", "relief", "rivers", "lakes", "coastline", "scaleBar", "vignette"]; // ice: thousands of shapes, one click away in Layers
 const NATION_LAYERS = ["states", "borders", "labels"]; // capitals are placeholders the generator requires: no icons
-// Nation names fit inside their nation (however small) and appear at the first zoom where they are readable
-const NAME_ZOOMS = [1, 2, 4, 8, 16];
-const READABLE_PX = 9;
+export const PLACEHOLDER_TAG = "geor.placeholder"; // automatic capitals: drawn without icon or name
 const ICON_DENSITY = 0.2; // trees and grass at 20%: the relief layer stays smooth to pan (mountains and hills unchanged)
 export const GEOR_TAG = "geor."; // tags keep letters, digits, ._- and lowercase: atlas ids already fit
 
@@ -86,33 +82,13 @@ function createNations(mold: Mold): void {
   }
 }
 
-/** Group every nation name by the zoom at which its fitted size becomes readable; hide the placeholder capitals' names */
-function tierNames(): void {
-  const { groups } = options.map.labels;
-  const groupOf = (zoom: number) => `mold-z${zoom}`;
-  for (const zoom of NAME_ZOOMS) {
-    const name = groupOf(zoom);
-    if (!groups.some(group => group.name === name))
-      groups.push({ name, type: "state", zoom: { min: zoom === 1 ? null : zoom, max: null } });
-    if (!styles.labels.groups[name] && styles.labels.groups.state)
-      styles.labels.groups[name] = structuredClone(styles.labels.groups.state);
-  }
-  const base = Number.parseFloat(getGroupStyle({ name: groupOf(1), type: "state" }).attrs["font-size"]) || 22;
-  const screen = Math.min(
-    1,
-    window.innerWidth / options.map.graph.width,
-    window.innerHeight / options.map.graph.height
-  );
-  for (const state of pack.states) {
-    if (!state.i || state.removed) continue;
-    const { fontSize } = fitStateLabel(state, groupOf(1));
-    const needed = READABLE_PX / ((base * fontSize) / 100) / screen;
-    const zoom = NAME_ZOOMS.find(z => z >= needed) ?? NAME_ZOOMS[NAME_ZOOMS.length - 1];
-    state.label = { ...state.label, group: groupOf(zoom) };
-  }
+/** The capitals the generator requires are placeholders: no names, and their icons are skipped (draw-burg-icons.ts) */
+function hideCapitals(): void {
   for (const state of pack.states) {
     const capital = state.i && !state.removed ? pack.burgs[state.capital] : undefined;
-    if (capital) capital.label = { ...capital.label, hidden: true }; // only these: later maps keep their capitals' names
+    if (!capital) continue;
+    capital.label = { ...capital.label, hidden: true };
+    capital.tags = [...new Set([...(capital.tags ?? []), PLACEHOLDER_TAG])];
   }
 }
 
@@ -127,7 +103,7 @@ export function finishMold(): void {
   options.app.performance.viewportRedraw = "settled"; // redraw labels and relief once a zoom ends, not on every frame
   if (mold.owners && mold.nations?.length) {
     createNations(mold);
-    tierNames();
+    hideCapitals();
   }
   if (mold.world) {
     const { id, frame, year, plane } = mold.world;

@@ -140,7 +140,7 @@ export class LabelsModule {
       {
         name: "state",
         type: "state",
-        zoom: { min: null, max: 4.5 },
+        zoom: { min: null, max: null }, // Ge'or: names stay when zoomed in; overlaps give way (declutter.ts)
         isDefault: true
       }
     ];

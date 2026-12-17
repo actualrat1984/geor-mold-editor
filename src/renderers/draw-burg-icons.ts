@@ -1,3 +1,4 @@
+import { PLACEHOLDER_TAG } from "@/geor/mold-politics";
 import { type IconSetId, IconSets } from "@/model/icon-sets";
 import { Icons } from "@/model/icons";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -40,7 +41,7 @@ function reconcileBurgIcons({ root, bounds }: ViewportRenderContext): void {
 
   const burgsByGroup = new Map<string, Burg[]>();
   for (const burg of pack.burgs) {
-    if (!burg.i || burg.removed || !burg.group) continue;
+    if (!burg.i || burg.removed || !burg.group || burg.tags?.includes(PLACEHOLDER_TAG)) continue;
     const group = burgsByGroup.get(burg.group);
     if (group) group.push(burg);
     else burgsByGroup.set(burg.group, [burg]);
