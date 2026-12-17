@@ -1,6 +1,7 @@
 import Alea from "alea";
 import { leastIndex, mean } from "d3";
 import { heightmapTemplates } from "@/data/heightmap-templates";
+import { MOLD_TEMPLATE, type Mold, Molds, moldRelief } from "@/geor/mold";
 import { Lattice } from "@/model/graph/lattice";
 import type { MapData } from "@/model/options/options-schema";
 import type { GridGraph } from "@/types/grid-graph";
@@ -430,18 +431,45 @@ class HeightmapModule {
 
   /** heightmap template or precreated heightmap selected in the options */
   getSelectedId(): string {
-    return options.generation.template;
+    return Molds.active ? MOLD_TEMPLATE : options.generation.template;
   }
 
   /** build the heightmap from the selected template or image and store it as the graph cell heights */
   async generate(graph: GridGraph = grid, id: string = this.getSelectedId()): Promise<Uint8Array> {
     Math.random = Alea(options.map.seed); // reset PRNG
     const isTemplate = id in heightmapTemplates;
-    const heights = isTemplate ? this.fromTemplate(graph, id) : await this.fromPrecreated(graph, id);
+    const mold = id === MOLD_TEMPLATE ? Molds.active : null; // Ge'or: a mold replaces the template
+    const heights = mold
+      ? this.fromMold(graph, mold)
+      : isTemplate
+        ? this.fromTemplate(graph, id)
+        : await this.fromPrecreated(graph, id);
 
     this.clearData();
     graph.cells.h = heights;
     return heights;
+  }
+
+  /** Ge'or: the coastline of a mold with relief from the hill and range tools; see src/geor/mold.ts */
+  fromMold(graph: GridGraph, mold: Mold, config: MapData["graph"] = options.map.graph): Uint8Array {
+    this.setGraph(graph, config);
+    const percent = (value: number, length: number) => Math.round((value / length) * 100);
+    this.heights = moldRelief(mold, {
+      heights: this.heights!,
+      points: graph.points as [number, number][],
+      neighbors: graph.cells.c,
+      width: this.width,
+      height: this.height,
+      addHill: (x, y, height) => {
+        const px = percent(x, this.width);
+        const py = percent(y, this.height);
+        this.addHill("1", height, `${px}-${px}`, `${py}-${py}`);
+      },
+      addRange: (start, end, height) => this.addRange("1", height, "", "", start, end),
+      smooth: factor => this.smooth(factor),
+      current: () => this.heights!
+    });
+    return this.heights;
   }
 
   fromTemplate(graph: GridGraph, id: string, config: MapData["graph"] = options.map.graph): Uint8Array {

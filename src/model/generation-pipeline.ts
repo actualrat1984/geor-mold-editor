@@ -1,5 +1,6 @@
 // Canonical generation sequence, as a declared pipeline instead of a hand-written call list. See docs/architecture/generation-pipeline.md.
 
+import { finishMold } from "@/geor/mold-politics";
 import { AddedLabels } from "@/model/annotations/added-labels";
 import { Legends } from "@/model/annotations/legends";
 import { Measurers } from "@/model/annotations/measurers-generator";
@@ -81,7 +82,8 @@ const generationPipelineSteps = [
   { id: "zones", run: () => Zones.generate() },
   { id: "addedLabels", run: () => AddedLabels.initiate() },
   { id: "journeys", run: () => Journeys.generate() },
-  { id: "legends", run: () => Legends.initiate() }
+  { id: "legends", run: () => Legends.initiate() },
+  { id: "georMold", run: () => finishMold() } // Ge'or: a mold keeps only the physical world
 ] as const satisfies PipelineStep<string, GenerationContext>[];
 
 type GenerationPipelineStepId = (typeof generationPipelineSteps)[number]["id"];

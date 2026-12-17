@@ -6,6 +6,7 @@ import { setSeed } from "@/app/seed";
 import { initShell, warnIfServerless } from "@/app/shell";
 import { Controllers } from "@/controllers";
 import { getPointsNumber } from "@/data/graph-density";
+import { listenToAtlas } from "@/geor/mold-dialog";
 import { GenerationPipeline } from "@/model/generation-pipeline";
 import { Icons } from "@/model/icons";
 import { mapHistory, registerMap } from "@/model/map-history";
@@ -62,6 +63,7 @@ export async function boot(): Promise<void> {
   }
 
   initiateAutosave();
+  listenToAtlas(); // Ge'or: the atlas may have opened this window to hand over a mold
 }
 
 export type GenerationConfig = {

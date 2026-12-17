@@ -7,6 +7,7 @@ import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
 import { DEFAULT_TRADE_ANIMATION } from "@/data/trade-animation-options";
 import { DEFAULT_THREE_D } from "@/data/view-3d-options";
+import { MOLD_POINTS_DENSITY, Molds } from "@/geor/mold";
 import { Labels } from "@/model/annotations/labels-generator";
 import { DEFAULT_JITTER } from "@/model/graph/lattice";
 import { adoptLegacyOptions } from "@/model/options/options-legacy";
@@ -265,14 +266,20 @@ class OptionsModel {
     const { graph, cultures, states, provinces, religions, burgs } = generation;
 
     // the slider holds a density step; the cell count it stands for is derived where it is used
-    graph.density = Pins.rolls("points") ? DEFAULT_DENSITY : Pins.valueOr("points", graph.density);
+    graph.density = Molds.active
+      ? MOLD_POINTS_DENSITY // Ge'or: a mold needs fine cells for its coastline
+      : Pins.rolls("points")
+        ? DEFAULT_DENSITY
+        : Pins.valueOr("points", graph.density);
     generation.resolveDepressionsSteps = Pins.valueOr("resolveDepressionsSteps", generation.resolveDepressionsSteps);
     generation.lakeElevationLimit = Pins.valueOr("lakeElevationLimit", generation.lakeElevationLimit);
-    generation.geography = {
-      mapSize: Pins.valueOr<number | null>("mapSize", null),
-      latitude: Pins.valueOr<number | null>("latitude", null),
-      longitude: Pins.valueOr<number | null>("longitude", null)
-    };
+    generation.geography = Molds.active
+      ? Molds.geography(Molds.active) // Ge'or: a mold keeps its place on the planet
+      : {
+          mapSize: Pins.valueOr<number | null>("mapSize", null),
+          latitude: Pins.valueOr<number | null>("latitude", null),
+          longitude: Pins.valueOr<number | null>("longitude", null)
+        };
 
     generation.template = Pins.rolls("template")
       ? this.randomTemplate()
