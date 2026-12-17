@@ -36,4 +36,23 @@ describe("Voronoi", () => {
     });
     expect(checked).toBeGreaterThan(0);
   });
+
+  // Ge'or: a sparse-ocean cell beside a fine coast borders dozens of cells; its polygon must not be cut short
+  it("keeps every side of a cell with more than 20 neighbours", () => {
+    const points: Point[] = [[50, 50]];
+    for (let k = 0; k < 40; k++) {
+      const a = (k / 40) * Math.PI * 2 + 0.01 * (k % 3);
+      points.push([50 + Math.cos(a) * 20, 50 + Math.sin(a) * 20]);
+    }
+    const boundary: Point[] = [
+      [-100, -100],
+      [200, -100],
+      [200, 200],
+      [-100, 200]
+    ];
+    const allPoints = points.concat(boundary);
+    const { cells } = new Voronoi(Delaunator.from(allPoints), allPoints, points.length);
+    expect(cells.v[0]).toHaveLength(40);
+    expect(new Set(cells.c[0]).size).toBe(40);
+  });
 });
