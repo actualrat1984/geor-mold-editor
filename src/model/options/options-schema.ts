@@ -305,7 +305,9 @@ export const mapSchema = z.strictObject({
         width: z.number().int().positive().max(8000),
         height: z.number().int().positive().max(8000),
         pixels: z.array(z.number().int()),
-        subpixels: z.array(z.number().int()).optional()
+        subpixels: z.array(z.number().int()).optional(),
+        shore: z.array(z.number().int()).optional(),
+        version: z.number().int().min(1).max(2).optional()
       })
       .optional(),
     landSubdivision: z.number().int().min(1).max(3).optional(),

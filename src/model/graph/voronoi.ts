@@ -88,7 +88,7 @@ export class Voronoi {
       result.push(incoming);
       const outgoing = this.nextHalfedge(incoming);
       incoming = this.delaunay.halfedges[outgoing];
-    } while (incoming !== -1 && incoming !== start && result.length < 20);
+    } while (incoming !== -1 && incoming !== start && result.length < 1000); // Ge'or: a sparse-ocean cell by a fine coast can have far more than 20 sides; a lower cap cut its polygon
     return result as [number, number, number];
   }
 
