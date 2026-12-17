@@ -37,7 +37,7 @@ describe("presets", () => {
 
   it("ignores a name that is not a preset", () => {
     applyPerformancePreset("custom");
-    expect(options.app.performance).toEqual(PERFORMANCE_PRESETS.balance);
+    expect(options.app.performance).toEqual(PERFORMANCE_PRESETS.speed); // Ge'or defaults to the speed preset
   });
 });
 

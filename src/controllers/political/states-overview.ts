@@ -14,6 +14,7 @@ import { Tags } from "@/model/tags";
 import { getArea, getAreaUnit } from "@/model/units";
 import { redrawEmblem, removeEmblem } from "@/renderers/draw-emblems";
 import { EmblemRenderer } from "@/renderers/emblems/renderer";
+import { redrawStateLabels } from "@/renderers/labels/labels-renderer";
 import { Layers } from "@/renderers/layers";
 import { LegendBoxes } from "@/renderers/legend-boxes";
 import { fog, unfog } from "@/renderers/overlays/fogging";
@@ -50,12 +51,21 @@ import { applyDefaultViewboxEvents } from "@/ui/map/viewbox-events";
 import { zoomTo } from "@/ui/map/zoom";
 import { StatusLine } from "@/ui/status-line";
 import { toast } from "@/ui/toasts";
-import { groupByValue } from "@/utils/array-utils";
 import { isLand } from "@/utils/height-utils";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
+import { getIsolines } from "@/utils/path-utils";
 import { errorText, escapeHtml } from "@/utils/string-utils";
+
+/** Resolve a state's SVG fill path, computing it on demand if WebGL2 deferred #statesBody */
+function stateFillPath(stateId: number): string {
+  const existing = select(Layers.get("states").find()).select(`#state${stateId}`).attr("d");
+  if (existing) return existing;
+  return (
+    getIsolines(pack, cell => (pack.cells.state[cell] === stateId ? stateId : 0), { fill: true })[stateId]?.fill ?? ""
+  );
+}
 
 const dialogId = "statesOverview" as const;
 const position = { my: "right top", at: "right-10 top+10", of: "svg" };
@@ -720,7 +730,8 @@ function stateHighlightOn(event: Event): void {
 
   const state = Number((event.target as HTMLElement).dataset.id);
   if (options.app.mode || !state) return;
-  highlightOutline(select(Layers.get("states").find()).select(`#state${state}`).attr("d"));
+  const d = stateFillPath(state);
+  if (d) highlightOutline(d);
 }
 
 function stateHighlightOff(): void {
@@ -1048,16 +1059,13 @@ function openPaintEditor(): void {
 
 function applyStatesPaint(changes: ReadonlyMap<number, number>, adjustLabels: boolean): void {
   if (!changes.size) return;
-  const affectedStates = new Set<number>();
-  for (const [stateId, cells] of groupByValue(changes)) {
-    for (const cell of cells) affectedStates.add(pack.cells.state[cell]).add(stateId);
-    States.setCells(stateId, cells);
-  }
+  const affectedStates = States.setCellsBatch(changes);
+  if (!affectedStates.size) return;
 
   Layers.draw("states", "borders", "provinces", "emblems");
   if (adjustLabels) {
     for (const stateId of affectedStates) delete pack.states[stateId].label;
-    Layers.draw("labels");
+    redrawStateLabels(affectedStates);
   }
   if (findEl(dialogId)) refreshStatesOverview();
 }
@@ -1080,7 +1088,9 @@ function enterAddStateMode(this: HTMLElement): void {
 
 function addState(this: SVGElement, event: MouseEvent): void {
   const [x, y] = getPointer(event, this);
-  const hadBurg = pack.cells.burg[Pack.findCell(x, y)!];
+  const cell = Pack.findCell(x, y)!;
+  const overlord = pack.cells.state[cell];
+  const hadBurg = pack.cells.burg[cell];
   let stateId: number;
   try {
     stateId = States.add(x, y);
@@ -1093,7 +1103,8 @@ function addState(this: SVGElement, event: MouseEvent): void {
   if (!hadBurg) redrawEmblem("burg", pack.states[stateId].capital);
   redrawEmblem("state", stateId);
   Layers.hide("provinces");
-  Layers.draw("burgIcons", "labels", "routes", "states", "borders");
+  Layers.draw("burgIcons", "routes", "states", "borders");
+  redrawStateLabels(overlord ? [stateId, overlord] : [stateId]);
   statesTable.refresh();
 }
 
@@ -1186,7 +1197,7 @@ function openStateMergeDialog(): void {
     if (!Layers.isOn("states")) return;
     const state = Number((event.currentTarget as HTMLElement).dataset.id);
     if (!state) return;
-    const d = select(Layers.get("states").find()).select(`#state${state}`).attr("d");
+    const d = stateFillPath(state);
     if (!d) return;
 
     stateHighlightOff();

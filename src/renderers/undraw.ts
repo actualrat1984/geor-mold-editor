@@ -9,6 +9,7 @@ import { ensureEl } from "@/utils/node-utils";
 
 /** Clear the map: every layer and the transient defs */
 export function undraw(): void {
+  Layers.clearDeferredSvg();
   Layers.eraseAll();
   for (const el of ensureEl("deftemp").querySelectorAll("path, clipPath, svg")) el.remove();
   removeLakeEmbellishments();

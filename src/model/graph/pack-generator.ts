@@ -1,5 +1,7 @@
 // The packed graph: a second Voronoi diagram built from the grid points that actually matter for the map
+
 import { polygonArea, type Quadtree, quadtree } from "d3";
+import { boxSideAt, refineLand } from "@/geor/detail";
 import type { Point } from "@/types/global";
 import type { PackedGraph } from "@/types/packed-graph";
 import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
@@ -14,13 +16,44 @@ class PackModule {
   private readonly quadtreeCache = new WeakMap<object, Quadtree<[number, number, number]>>();
 
   /** deep ocean points dropped and coastal cells split so packed graph has a higher resolution where needed */
-  generate(): void {
+  generate(legacyEdges = false): void {
     const { cells: gridCells, points, features, spacing, sampling, boundary } = grid;
     const newCells: { p: Point[]; g: number[]; h: number[] } = { p: [], g: [], h: [] };
     // coastal pairs further apart get a point between; the more regular the lattice, the fewer pairs qualify
     const splitDistance =
       Lattice.getSteps(sampling, spacing).neighborDistance * (1 + (DEFAULT_JITTER - options.map.graph.jitter));
     const splitDistance2 = splitDistance ** 2;
+    // Ge'or: a mold splits every land grid cell into side × side jittered cells; heights lean towards the nearest grid
+    // neighbours so dense land slopes and drains instead of forming flat terraces
+    const side = Math.max(1, Math.min(3, Math.round(options.map.graph.landSubdivision ?? 1)));
+    const splitLand = side > 1;
+    const { width: mapWidth, height: mapHeight } = options.map.graph;
+    const seen = new Set<number>();
+    const jitter = (n: number) => {
+      const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453; // a fixed hash: the same map gets the same cells
+      return v - Math.floor(v) - 0.5;
+    };
+    const interpolate = (cell: number, px: number, py: number): number => {
+      let sum = 0;
+      let weights = 0;
+      for (const j of [cell, ...gridCells.c[cell]]) {
+        const w = 1 / ((points[j][0] - px) ** 2 + (points[j][1] - py) ** 2 + 1e-3);
+        sum += gridCells.h[j] * w;
+        weights += w;
+      }
+      return Math.max(SEA_LEVEL, Math.min(100, Math.round(sum / weights)));
+    };
+
+    // Ge'or: boxes the user asked to hold finer land ("Add detail"), as [left, top, right, bottom, side]
+    const refine = options.map.graph.refine ?? [];
+    const refineSide = (x: number, y: number) => {
+      let s = 0;
+      for (const box of refine) {
+        const n = boxSideAt(x, y, box, spacing, side);
+        if (n > s) s = n;
+      }
+      return s;
+    };
 
     const addNewPoint = (gridCellId: number, x: number, y: number, height: number) => {
       newCells.p.push([x, y]);
@@ -36,10 +69,59 @@ class PackModule {
       if (type === -2 && (i % 4 === 0 || features[gridCells.f[i]].type === "lake")) continue; // exclude non-coastal lake points
 
       const [x, y] = points[i];
+      // Ge'or: the first 14.0 build stored edge midpoints in a different cell order.
+      if (legacyEdges && height >= SEA_LEVEL) {
+        addNewPoint(i, x, y, height);
+        if (!gridCells.b[i])
+          for (const e of gridCells.c[i]) {
+            if (i > e || gridCells.h[e] < SEA_LEVEL) continue;
+            if ((y - points[e][1]) ** 2 + (x - points[e][0]) ** 2 < (spacing * 0.45) ** 2) continue;
+            addNewPoint(
+              i,
+              rn((x + points[e][0]) / 2, 2),
+              rn((y + points[e][1]) / 2, 2),
+              Math.round((height + gridCells.h[e]) / 2)
+            );
+          }
+        continue;
+      }
+      const fine = refine.length && height >= SEA_LEVEL ? refineSide(x, y) : 0;
+      if (fine > side) {
+        const step = spacing / fine;
+        for (let a = 0; a < fine; a++) {
+          for (let b = 0; b < fine; b++) {
+            const sub = (fine <= 16 ? i * 1024 + a * 32 : i * 4096 + a * 64) + b + 0.37; // keeps <=16 saved boxes identical
+            const px = rn(x + (a + 0.5 - fine / 2) * step + jitter(sub) * step * 0.6, 3);
+            const py = rn(y + (b + 0.5 - fine / 2) * step + jitter(sub + 0.5) * step * 0.6, 3);
+            if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue;
+            const key = px * 1e6 + py;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            addNewPoint(i, px, py, interpolate(i, px, py));
+          }
+        }
+        continue;
+      }
+      if (splitLand && height >= SEA_LEVEL) {
+        const step = spacing / side;
+        for (let a = 0; a < side; a++) {
+          for (let b = 0; b < side; b++) {
+            const sub = i * 16 + a * 4 + b;
+            const px = rn(x + (a + 0.5 - side / 2) * step + jitter(sub) * step * 0.6, 2);
+            const py = rn(y + (b + 0.5 - side / 2) * step + jitter(sub + 0.5) * step * 0.6, 2);
+            if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue; // the map edge is left to the grid
+            const key = px * 1e6 + py;
+            if (seen.has(key)) continue; // Voronoi needs distinct points
+            seen.add(key);
+            addNewPoint(i, px, py, interpolate(i, px, py));
+          }
+        }
+        continue; // a split land cell needs no coastal midpoints
+      }
       addNewPoint(i, x, y, height);
 
       // add additional points for cells along coast
-      if (type === 1 || type === -1) {
+      if (type === -1 || (!splitLand && type === 1)) {
         if (gridCells.b[i]) continue; // not for near-border cells
 
         for (const e of gridCells.c[i]) {
@@ -53,15 +135,23 @@ class PackModule {
       }
     }
 
+    // Ge'or: replay the saved fine grid before triangulation.
+    const detail = options.map.graph.detail;
+    const expected = options.map.geor?.origin.length;
+    if (!detail && !refine.length && expected && side === 2 && !legacyEdges && newCells.p.length !== expected) {
+      this.generate(true);
+      return;
+    }
+    if (detail) refineLand(detail, newCells, refine.length ? refineSide : undefined);
     const { cells, vertices } = calculateVoronoi(newCells.p, boundary);
     pack.vertices = vertices as PackedGraph["vertices"];
     pack.cells = cells as unknown as PackedGraph["cells"];
     pack.cells.p = newCells.p;
     pack.cells.g = Uint32Array.from(newCells.g) as unknown as number[]; // parent grid cell of every packed cell
     pack.cells.h = Uint8Array.from(newCells.h);
-    pack.cells.area = new Uint16Array(cells.i.length).map((_, cellId) =>
-      Math.min(Math.abs(polygonArea(this.getPolygon(cellId))), TYPED_ARRAY_MAX.UINT16)
-    );
+    pack.cells.area = (
+      detail || refine.length ? new Float32Array(cells.i.length) : new Uint16Array(cells.i.length)
+    ).map((_, cellId) => Math.min(Math.abs(polygonArea(this.getPolygon(cellId))), TYPED_ARRAY_MAX.UINT16));
   }
 
   /** generate does clean pack graph so clear data where required */

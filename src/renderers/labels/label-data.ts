@@ -76,6 +76,10 @@ function buildProvinceLabel(province: Province): LabelData | undefined {
   };
 }
 
+export function buildStateLabelData(state: State): LabelData | undefined {
+  return buildStateLabel(state, true);
+}
+
 function buildStateLabel(state: State, geometry: boolean): LabelData | undefined {
   if (state.removed) return undefined;
   const group = state.label?.group || "state";
@@ -84,13 +88,16 @@ function buildStateLabel(state: State, geometry: boolean): LabelData | undefined
   // the one reason a state has no label, shared by the index and the full build: no cells to fit it into
   const fits = !customPath && !isPlainText(state.label);
   if (fits && !state.cells) return undefined;
-  const fitted = fits && geometry ? fitStateLabel(state, group) : null;
+  // Ge'or: point labels keep tiny names intact even on a one-cell island.
+  const autoTitle = options.map.geor && fits && !state.label?.fontSize && !state.label?.text;
+  const fitted = fits && geometry && !autoTitle ? fitStateLabel(state, group) : null;
 
   const text = state.label?.text ?? fitted?.text ?? getStateName(state, group);
   if (!text) return undefined;
 
   return {
     ...state.label,
+    ...(autoTitle ? { moldArea: state.area ?? 0 } : {}),
     id: `stateLabel${state.i}`,
     entityId: state.i,
     type: "state",

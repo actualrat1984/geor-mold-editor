@@ -1,3 +1,4 @@
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import type { IconSetId } from "@/model/icon-sets";
 import { Icons } from "@/model/icons";
 import type { ReliefIcon } from "@/model/physical/relief-generator";
@@ -15,7 +16,7 @@ import { log } from "@/utils/logger";
 import { escapeHtml } from "@/utils/string-utils";
 
 /** an icon as drawn: `id` is its index in `pack.relief`, the box is the drawn one */
-interface ReliefShape extends Box {
+export interface ReliefShape extends Box {
   id: string;
   href: string;
   x: number;
@@ -23,6 +24,7 @@ interface ReliefShape extends Box {
   size: number;
 }
 
+let shapes: ReliefShape[] = [];
 const scene = new Scene<ReliefShape>(); // an erased layer has no scene, an empty one still draws
 const layer = ViewportLayers.register({ id: "relief", render: reconcileRelief });
 const rendered = new WeakMap<Element, ReliefShape>();
@@ -34,7 +36,8 @@ export const getReliefIconSets = (): IconSetId[] =>
 
 export async function drawRelief(): Promise<void> {
   if (!pack.relief?.length) Relief.generate();
-  scene.replace(buildShapes()); // drawn from now: an export meanwhile takes the relief and loads its icons
+  shapes = buildShapes();
+  scene.replace(shapes); // drawn from now: an export meanwhile takes the relief and loads its icons
   const sets = getReliefIconSets();
   if (!Icons.areSettled(sets)) await Icons.loadAll(sets); // settled icons draw at once, within the caller's log group
 
@@ -51,10 +54,14 @@ export const redrawRelief = (): void => {
   });
 };
 
+/** Ge'or: the icons as drawn, for the bitmap painter in geor/gl/map-gl.ts */
+export const getReliefShapes = (): readonly ReliefShape[] => shapes;
+
 /** the icon a rendered `<use>` stands for: `data-id` is its index in `pack.relief` as of the last draw */
 export const getReliefIcon = (dataId: string): ReliefIcon | undefined => pack.relief?.[Number(dataId)];
 
 export function removeRelief(layer: Layer): void {
+  shapes = [];
   scene.invalidate();
   layer.getEl().replaceChildren();
 }
@@ -80,9 +87,11 @@ function buildShapes(): ReliefShape[] {
 
 /** Keep the icons still in view, add the ones coming into it; the paint order stays the data order */
 function reconcileRelief({ root, bounds }: ViewportRenderContext): void {
+  if (root === document && MapGLLayers.active) return; // Ge'or: WebGL2 draws relief instances directly from scene
   const terrain = Layers.get("relief").find(root);
   if (!terrain) return;
   if (!scene.valid || !Layers.isOn("relief")) return void terrain.replaceChildren();
+  if (root === document && MapGLLayers.active) return void terrain.replaceChildren(); // Ge'or: the GPU draws them
 
   const shapes = root === document ? scene.values() : buildShapes(); // an export takes the data and style as they are now
   const visible: ReliefShape[] = [];

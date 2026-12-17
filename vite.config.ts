@@ -94,11 +94,27 @@ const preloadApp = (): Plugin => {
   };
 };
 
+// Ge'or: `--mode offline` bundles one script with every imported asset inlined; scripts/build-offline.mjs turns it into one HTML file
+const offlineBuild = {
+  outDir: "../dist-offline",
+  assetsDir: "./",
+  emptyOutDir: true,
+  assetsInlineLimit: () => true,
+  cssCodeSplit: false,
+  modulePreload: false,
+  rollupOptions: { output: { inlineDynamicImports: true } }
+};
+
 export default ({ mode }: { mode: string }) => ({
   root: "./src",
-  base: mode === "electron" ? "./" : process.env.NETLIFY ? "/" : "/Fantasy-Map-Generator/",
-  plugins: [slimEnglish, preloadApp(), latestUpdate, ...(mode === "electron" ? [stripWebOnlyTags] : [])],
-  build: {
+  base: mode === "electron" || mode === "offline" ? "./" : process.env.NETLIFY ? "/" : "/Fantasy-Map-Generator/",
+  plugins: [
+    slimEnglish,
+    ...(mode === "offline" ? [] : [preloadApp()]),
+    latestUpdate,
+    ...(mode === "electron" || mode === "offline" ? [stripWebOnlyTags] : [])
+  ],
+  build: mode === "offline" ? offlineBuild : {
     outDir: mode === "electron" ? "../dist-electron/renderer" : "../dist",
     assetsDir: "./",
     emptyOutDir: true, // outDir sits outside root, so Vite would otherwise keep every past build's chunks

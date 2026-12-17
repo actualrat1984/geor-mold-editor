@@ -206,6 +206,17 @@ const lore = z.strictObject({
   calendar: z.strictObject({ year: z.number().int(), era: z.string(), eraShort: z.string() })
 });
 
+/** Ge'or: a mold's place on the atlas world map, and each cell's state when it opened, so changes can be applied back */
+const geor = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  frame: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  year: z.number(),
+  plane: z.string(),
+  origin: z.array(z.number().int()),
+  applied: z.array(z.string())
+});
+
 /** the map's scale, and the author's presentation of it. Units may be named by the user */
 const units = z.strictObject({
   distance: z.strictObject({ unit: z.string(), scale: positive }),
@@ -283,7 +294,25 @@ const battle = z.strictObject({
 
 export const mapSchema = z.strictObject({
   seed: z.string(),
-  graph: z.strictObject({ width: positive, height: positive, points: positive, sampling, jitter }),
+  graph: z.strictObject({
+    width: positive,
+    height: positive,
+    points: positive,
+    sampling,
+    jitter,
+    detail: z
+      .strictObject({
+        width: z.number().int().positive().max(8000),
+        height: z.number().int().positive().max(8000),
+        pixels: z.array(z.number().int()),
+        subpixels: z.array(z.number().int()).optional()
+      })
+      .optional(),
+    landSubdivision: z.number().int().min(1).max(3).optional(),
+    refine: z
+      .array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number().int().min(2).max(48)]))
+      .optional()
+  }),
   geography,
   climate,
   cultures: z.strictObject({ set: cultureSetId }),
@@ -301,7 +330,8 @@ export const mapSchema = z.strictObject({
   nameBases,
   coastline: coastlineSettings,
   relief: z.strictObject({ rules: z.array(reliefRule) }),
-  viewOnly: z.boolean().optional()
+  viewOnly: z.boolean().optional(),
+  geor: geor.optional()
 });
 
 export const optionsSchema = z.strictObject({

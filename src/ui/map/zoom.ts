@@ -1,4 +1,7 @@
 import { type D3ZoomEvent, interpolateZoom, select, type ZoomView, zoom, zoomIdentity, zoomTransform } from "d3";
+import { endPreview, previewTerrain } from "@/geor/gesture";
+import { MapGLLayers } from "@/geor/gl/map-gl";
+import { applyBorderSizes } from "@/renderers/border-sizes";
 import { Layers } from "@/renderers/layers";
 import { setViewportTransform, viewport, ZOOMED_LAYERS, zoomFontSize } from "@/renderers/viewport/viewport";
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
@@ -15,6 +18,7 @@ export function applyZoomBehavior(): void {
 }
 
 let frameId: number | null = null;
+let previewTimer: number | undefined;
 let pendingScaleChange = false;
 let pendingPositionChange = false;
 let isViewChanged = false;
@@ -33,6 +37,7 @@ function onZoom(event: D3ZoomEvent<SVGSVGElement, unknown>): void {
   const isPositionChanged = viewport.x !== x || viewport.y !== y;
   if (!isScaleChanged && !isPositionChanged) return;
   isViewChanged = true;
+  window.clearTimeout(previewTimer);
 
   setViewportTransform(k, x, y);
 
@@ -58,23 +63,26 @@ function handleZoomPerFrame(): void {
     "transform",
     `translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`
   );
+  if (!MapGLLayers.active && isViewChanged) previewTerrain(); // Ge'or: fast SVG fallback while moving
+  MapGLLayers.drawNow(); // Ge'or: the GPU ground follows the camera in the same frame
   updateFeatureMaskBounds();
 
-  if (didScaleChange) {
+  const continuous = options.app.performance.viewportRedraw === "continuous";
+  if (didScaleChange && continuous) {
     Layers.draw("scaleBar");
     applyControlsScale();
-    if (options.app.performance.viewportRedraw === "continuous") applyZoomSizes();
+    applyZoomSizes();
   }
 
   if (didPositionChange) Layers.draw("coordinates");
 
   for (const listener of viewportListeners) listener();
   redrawTracedImage();
-  if (options.app.performance.viewportRedraw === "continuous") ViewportLayers.schedule();
+  if (continuous) ViewportLayers.schedule();
 }
 
 /** Rewrite map content once zoom gesture settles */
-function handleZoomEnd(): void {
+function handleZoomEnd(event: D3ZoomEvent<SVGSVGElement, unknown>): void {
   if (!isViewChanged) return;
   isViewChanged = false;
 
@@ -84,6 +92,14 @@ function handleZoomEnd(): void {
     handleZoomPerFrame();
   }
 
+  // Ge'or: wheel events can arrive just after d3 ends a gesture on slower CPUs.
+  if (event.sourceEvent?.type === "wheel" && options.map?.geor) {
+    previewTimer = window.setTimeout(finishCamera, MapGLLayers.active ? 120 : 180);
+  } else finishCamera();
+}
+
+function finishCamera(): void {
+  endPreview();
   invokeActiveZooming();
 }
 
@@ -139,6 +155,7 @@ export function restoreFeatureMaskBounds(root: ParentNode): void {
 const CONTROL_CONTAINERS =
   '[data-layer="rulers"], [data-layer="debug"], #regimentBase, #rotationControl, #journeyOverlay';
 let controlsRule: CSSStyleRule | null = null;
+let lastControlsPx = "";
 
 /** Handles keep screen size: `--px` is a screen pixel in map units; a rule restyles only them */
 function applyControlsScale(): void {
@@ -146,12 +163,19 @@ function applyControlsScale(): void {
     const sheet = document.head.appendChild(document.createElement("style")).sheet!;
     controlsRule = sheet.cssRules[sheet.insertRule(`${CONTROL_CONTAINERS} {}`)] as CSSStyleRule;
   }
-  controlsRule.style.setProperty("--px", `${1 / viewport.scale}px`);
+  const next = `${1 / viewport.scale}px`;
+  if (next === lastControlsPx) return;
+  lastControlsPx = next;
+  controlsRule.style.setProperty("--px", next);
 }
 
 export function invokeActiveZooming(): void {
   updateFeatureMaskBounds();
+  Layers.draw("scaleBar");
+  applyControlsScale();
   applyZoomSizes();
+  applyBorderSizes(); // Ge'or: borders keep their on-screen width
+  MapGLLayers.request();
   ViewportLayers.renderNow();
 
   if (!options.app.mode && options.app.performance.stateHalos) {

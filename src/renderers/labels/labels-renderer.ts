@@ -1,10 +1,13 @@
+import { sizeTitle } from "@/geor/titles";
 import type { LabelGroup, LabelType } from "@/model/annotations/labels-generator";
 import type { LabelData } from "@/renderers/labels/labels";
 import { Layers } from "@/renderers/layers";
+import { viewport, zoomFontSize } from "@/renderers/viewport/viewport";
 import { Scene, ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
 import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
-import { getLabelsData } from "./label-data";
+import { declutterLabels, selectDeclutteredIds } from "./declutter";
+import { buildStateLabelData, getLabelsData } from "./label-data";
 import { renderLabelGroups } from "./label-groups";
 import { createLabelElements } from "./label-markup";
 
@@ -47,6 +50,30 @@ export function redrawLabel(label: LabelData): void {
   materializeLabel(stored, ViewportLayers.getContext());
 }
 
+/** Ge'or: incrementally refit and redraw only the affected states' labels instead of rebuilding every label */
+export function redrawStateLabels(stateIds: Iterable<number>): void {
+  if (!Layers.isOn("labels")) return;
+  if (!scene.valid) return void drawLabels();
+
+  for (const stateId of stateIds) {
+    if (!stateId) continue;
+    const id = `stateLabel${stateId}`;
+    const previous = scene.get(id);
+    if (previous) {
+      unindexLabel(previous);
+      scene.remove(id);
+    }
+    removeMaterialized(id, document);
+    const state = pack.states[stateId];
+    const next = state && !state.removed ? buildStateLabelData(state) : undefined;
+    if (next) {
+      scene.set(next);
+      indexLabel(next);
+    }
+  }
+  layer.render();
+}
+
 export function getSceneLabel(type: LabelType, id: number): LabelData | undefined {
   return scene.get(`${type}Label${id}`);
 }
@@ -71,11 +98,12 @@ function materializeLabel(label: LabelData, context: ViewportRenderContext): voi
   const textPaths = findElement(context.root, "textPaths");
   if (!group || !textPaths) return;
 
-  materialize(label, group, textPaths);
+  materialize(label, group, textPaths, context.bounds.scale);
 }
 
-function materialize(label: LabelData, group: Element, textPaths: Element): void {
+function materialize(label: LabelData, group: Element, textPaths: Element, zoom: number): void {
   const { text, path } = createLabelElements(label, group.ownerDocument);
+  sizeTitle(text, label, zoom);
   if (path) textPaths.appendChild(path);
   group.appendChild(text);
 }
@@ -86,28 +114,57 @@ function reconcileLabels(context: ViewportRenderContext): void {
   const textPaths = findElement(context.root, "textPaths");
   if (!labels || !textPaths) return;
 
+  if (context.root === document && !options.app.labels.showAll) {
+    const perGroup = new Map<string, LabelData[]>();
+    const allCandidates: LabelData[] = [];
+    for (const group of options.map.labels.groups) {
+      const isVisible = isGroupVisible({ group, bounds: context.bounds });
+      const list = isVisible
+        ? (labelsByGroup.get(group.name) || []).filter(label => isLabelVisible(context.bounds, label, group))
+        : [];
+      perGroup.set(group.name, list);
+      for (const label of list) allCandidates.push(label);
+    }
+    const kept = selectDeclutteredIds(allCandidates, context.bounds.scale || 1, viewport.x, viewport.y);
+    for (const group of options.map.labels.groups) {
+      const visibleLabels = (perGroup.get(group.name) || []).filter(label => kept.has(label.id));
+      reconcileGroup(labels, textPaths, group.name, context, visibleLabels);
+    }
+    return;
+  }
+
   for (const group of options.map.labels.groups) reconcileGroup(labels, textPaths, group.name, context);
+  if (context.root === document) declutterLabels(labels, scene); // Ge'or: overlapping names give way without forced reflow
 }
 
-function reconcileGroup(labels: Element, textPaths: Element, groupName: string, context: ViewportRenderContext): void {
+function reconcileGroup(
+  labels: Element,
+  textPaths: Element,
+  groupName: string,
+  context: ViewportRenderContext,
+  preFiltered?: LabelData[]
+): void {
   const group = labels.querySelector<SVGGElement>(`:scope > [data-group="${CSS.escape(groupName)}"]`);
   const groupOptions = options.map.labels.groups.find(group => group.name === groupName);
   if (!group || !groupOptions) return;
 
-  const isVisible = isGroupVisible({ group: groupOptions, bounds: context.bounds });
-  const visibleLabels = isVisible
-    ? (labelsByGroup.get(groupName) || []).filter(label => isLabelVisible(context.bounds, label))
-    : [];
+  const visibleLabels =
+    preFiltered ??
+    (isGroupVisible({ group: groupOptions, bounds: context.bounds })
+      ? (labelsByGroup.get(groupName) || []).filter(label => isLabelVisible(context.bounds, label, groupOptions))
+      : []);
   const visibleIds = new Set(visibleLabels.map(label => label.id));
 
+  const existing = new Map<string, SVGTextElement>();
   for (const child of Array.from(group.children)) {
-    if (visibleIds.has(child.id)) continue;
-    removeMaterialized(child.id, context.root);
+    if (visibleIds.has(child.id)) existing.set(child.id, child as SVGTextElement);
+    else removeMaterialized(child.id, context.root);
   }
 
   for (const label of visibleLabels) {
-    const isMaterialized = group.querySelector<SVGTextElement>(`#${label.id}`);
-    if (!isMaterialized) materialize(label, group, textPaths);
+    const isMaterialized = existing.get(label.id);
+    if (isMaterialized) sizeTitle(isMaterialized, label, context.bounds.scale);
+    else materialize(label, group, textPaths, context.bounds.scale);
   }
 }
 
@@ -121,8 +178,24 @@ function isGroupVisible({ group, bounds }: { group: LabelGroup; bounds: Viewport
   return !dependency || !Layers.has(dependency) || Layers.isOn(dependency);
 }
 
-function isLabelVisible(bounds: ViewportRenderContext["bounds"], label: LabelData): boolean {
+function stateScreenPx(label: LabelData, group: LabelGroup | undefined, scale: number): number {
+  const groupAttrs = (styles.labels?.groups?.[group?.name || label.group]?.attrs ?? {}) as Record<string, unknown>;
+  const basePx = Number.parseFloat(String(groupAttrs["font-size"] ?? "")) || 22;
+  const groupFactor = zoomFontSize("labels", scale) / 100;
+  const labelFactor = (label.fontSize ?? 100) / 100;
+  return basePx * groupFactor * labelFactor * scale;
+}
+
+function isLabelVisible(bounds: ViewportRenderContext["bounds"], label: LabelData, group?: LabelGroup): boolean {
   if (label.hidden) return false;
+  if (label.type === "state" && !options.app.labels.showAll) {
+    if (label.moldArea !== undefined) {
+      if (bounds.scale < 8 && Math.sqrt(label.moldArea) * bounds.scale < 12) return false;
+    } else {
+      const px = stateScreenPx(label, group, bounds.scale || 1);
+      if (px < 5.5 || px > 90) return false;
+    }
+  }
   const x = label.anchor[0] + (label.dx || 0);
   const y = label.anchor[1] + (label.dy || 0);
   return x >= bounds.x0 && x <= bounds.x1 && y >= bounds.y0 && y <= bounds.y1;

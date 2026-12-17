@@ -1,5 +1,6 @@
 import type { Selection } from "d3";
 import { select } from "d3";
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import { Grid } from "@/model/graph/grid-generator";
 import { type IconSetId, IconSets } from "@/model/icon-sets";
 import { Icons } from "@/model/icons";
@@ -372,7 +373,9 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     fullMap = false,
     region
   } = config;
+  Layers.flushDeferredSvg?.(); // Ge'or: materialize deferred vector paths before cloning for export
   const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
+  MapGLLayers.prepareExport(cloneEl); // Ge'or: exports show the SVG layers the GPU draws on screen
   restoreOceanVectors(cloneEl);
   restoreFeatureMaskBounds(cloneEl);
   cloneEl.id = "fantasyMap";

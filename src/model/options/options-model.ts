@@ -7,6 +7,8 @@ import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
 import { DEFAULT_TRADE_ANIMATION } from "@/data/trade-animation-options";
 import { DEFAULT_THREE_D } from "@/data/view-3d-options";
+import { planDetail } from "@/geor/detail";
+import { MOLD_POINTS_DENSITY, Molds } from "@/geor/mold";
 import { Labels } from "@/model/annotations/labels-generator";
 import { DEFAULT_JITTER } from "@/model/graph/lattice";
 import { adoptLegacyOptions } from "@/model/options/options-legacy";
@@ -117,11 +119,11 @@ class OptionsModel {
         emblems: { showAll: false, shape: "culture" },
         labels: { showAll: false },
         heightmapEditor: { renderOcean: false, showDrainage: false, allowErosion: true },
-        performance: { shapeRendering: "optimizeSpeed", stateHalos: false, viewportRedraw: "continuous" }, // "balance"
+        performance: { shapeRendering: "optimizeSpeed", stateHalos: false, viewportRedraw: "settled" }, // Ge'or: "speed", molds are dense
         onLoad: "random",
         debug: [],
         language: "",
-        zoomExtent: { min: 1, max: 20 },
+        zoomExtent: { min: 1, max: 400 }, // Ge'or: fine molds need deeper zoom than 60 for county detail
         viewport: null,
         autosave: { interval: 15, remind: true },
         ui: {
@@ -241,6 +243,14 @@ class OptionsModel {
 
     options = parseSections<OptionsData>(optionsSchema, this.getDefaultOptions(), source, "Options.restore");
     delete options.map.viewOnly; // kept by earlier versions
+    const zoomUpgradeKey = "geor-zoom-upgraded-400";
+    if (
+      (options.app.zoomExtent.max === 20 || options.app.zoomExtent.max === 60) &&
+      !localStorage.getItem(zoomUpgradeKey)
+    ) {
+      options.app.zoomExtent.max = 400; // Ge'or: upgrade old default ceilings once; keep any limit the owner picks
+      localStorage.setItem(zoomUpgradeKey, "1");
+    }
     this.repairSets();
     this.setGraphSize(Pins.valueOr("mapWidth", window.innerWidth), Pins.valueOr("mapHeight", window.innerHeight));
     log.setDebug(options.app.debug);
@@ -265,14 +275,22 @@ class OptionsModel {
     const { graph, cultures, states, provinces, religions, burgs } = generation;
 
     // the slider holds a density step; the cell count it stands for is derived where it is used
-    graph.density = Pins.rolls("points") ? DEFAULT_DENSITY : Pins.valueOr("points", graph.density);
-    generation.resolveDepressionsSteps = Pins.valueOr("resolveDepressionsSteps", generation.resolveDepressionsSteps);
+    graph.density = Molds.active
+      ? MOLD_POINTS_DENSITY // Ge'or: the slider's top step while a mold's own cell count applies (see map.graph)
+      : Pins.rolls("points")
+        ? DEFAULT_DENSITY
+        : Pins.valueOr("points", graph.density);
+    generation.resolveDepressionsSteps = Molds.active
+      ? Math.max(1000, generation.resolveDepressionsSteps) // Ge'or: split land has more cells to drain
+      : Pins.valueOr("resolveDepressionsSteps", generation.resolveDepressionsSteps);
     generation.lakeElevationLimit = Pins.valueOr("lakeElevationLimit", generation.lakeElevationLimit);
-    generation.geography = {
-      mapSize: Pins.valueOr<number | null>("mapSize", null),
-      latitude: Pins.valueOr<number | null>("latitude", null),
-      longitude: Pins.valueOr<number | null>("longitude", null)
-    };
+    generation.geography = Molds.active
+      ? Molds.geography(Molds.active) // Ge'or: a mold keeps its place on the planet
+      : {
+          mapSize: Pins.valueOr<number | null>("mapSize", null),
+          latitude: Pins.valueOr<number | null>("latitude", null),
+          longitude: Pins.valueOr<number | null>("longitude", null)
+        };
 
     generation.template = Pins.rolls("template")
       ? this.randomTemplate()
@@ -316,7 +334,10 @@ class OptionsModel {
 
     // and the requests it consumes
     const { width, height, density, sampling, jitter } = graph;
-    map.graph = { width, height, points: getPointsNumber(density), sampling, jitter };
+    const points = Molds.active ? Molds.points(Molds.active) : getPointsNumber(density); // Ge'or: molds pass the slider's range
+    const landSubdivision = Molds.active ? Molds.landSubdivision(Molds.active) : undefined;
+    map.graph = { width, height, points, sampling, jitter, ...(landSubdivision ? { landSubdivision } : {}) };
+    if (Molds.active) map.graph.detail = planDetail(Molds.active); // Ge'or: fine cells at source borders
     map.cultures.set = cultures.set;
     options.map = map;
     this.repairSets();

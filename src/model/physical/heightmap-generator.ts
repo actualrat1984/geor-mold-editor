@@ -1,6 +1,7 @@
 import Alea from "alea";
 import { leastIndex, mean } from "d3";
 import { heightmapTemplates } from "@/data/heightmap-templates";
+import { MOLD_TEMPLATE, type Mold, Molds, moldRelief } from "@/geor/mold";
 import { Lattice } from "@/model/graph/lattice";
 import type { MapData } from "@/model/options/options-schema";
 import type { GridGraph } from "@/types/grid-graph";
@@ -40,7 +41,9 @@ class HeightmapModule {
       90000: 0.9964,
       100000: 0.9973
     };
-    return blobPowerMap[cells] || 0.98;
+    if (blobPowerMap[cells]) return blobPowerMap[cells];
+    if (cells > 100000) return Math.min(0.9994, 1 - (1 - 0.9973) * Math.sqrt(100000 / cells));
+    return 0.98;
   }
 
   private getLinePower(cells: number): number {
@@ -60,7 +63,9 @@ class HeightmapModule {
       100000: 0.93
     };
 
-    return linePowerMap[cells] || 0.81;
+    if (linePowerMap[cells]) return linePowerMap[cells];
+    if (cells > 100000) return Math.min(0.96, 0.93 + 0.015 * Math.log2(cells / 100000));
+    return 0.81;
   }
 
   private getPointInRange(range: string, length: number): number | undefined {
@@ -102,8 +107,8 @@ class HeightmapModule {
       } while (this.heights[start] + h > 90 && limit < 50);
       change[start] = h;
       const queue = [start];
-      while (queue.length) {
-        const q = queue.shift() as number;
+      for (let head = 0; head < queue.length; head++) {
+        const q = queue[head];
 
         for (const c of grid.cells.c[q]) {
           if (change[c]) continue;
@@ -112,7 +117,9 @@ class HeightmapModule {
         }
       }
 
-      this.heights = this.heights.map((h, i) => lim(h + change[i]));
+      for (let i = 0; i < this.heights.length; i++) {
+        if (change[i]) this.heights[i] = lim(this.heights[i] + change[i]);
+      }
     };
 
     const desiredHillCount = getNumberInRange(count);
@@ -139,8 +146,8 @@ class HeightmapModule {
       } while (this.heights[start] < 20 && limit < 50);
 
       const queue = [start];
-      while (queue.length) {
-        const q = queue.shift() as number;
+      for (let head = 0; head < queue.length; head++) {
+        const q = queue[head];
         h = h ** this.blobPower * (Math.random() * 0.2 + 0.9);
         if (h < 1) return;
 
@@ -430,18 +437,45 @@ class HeightmapModule {
 
   /** heightmap template or precreated heightmap selected in the options */
   getSelectedId(): string {
-    return options.generation.template;
+    return Molds.active ? MOLD_TEMPLATE : options.generation.template;
   }
 
   /** build the heightmap from the selected template or image and store it as the graph cell heights */
   async generate(graph: GridGraph = grid, id: string = this.getSelectedId()): Promise<Uint8Array> {
     Math.random = Alea(options.map.seed); // reset PRNG
     const isTemplate = id in heightmapTemplates;
-    const heights = isTemplate ? this.fromTemplate(graph, id) : await this.fromPrecreated(graph, id);
+    const mold = id === MOLD_TEMPLATE ? Molds.active : null; // Ge'or: a mold replaces the template
+    const heights = mold
+      ? this.fromMold(graph, mold)
+      : isTemplate
+        ? this.fromTemplate(graph, id)
+        : await this.fromPrecreated(graph, id);
 
     this.clearData();
     graph.cells.h = heights;
     return heights;
+  }
+
+  /** Ge'or: the coastline of a mold with relief from the hill and range tools; see src/geor/mold.ts */
+  fromMold(graph: GridGraph, mold: Mold, config: MapData["graph"] = options.map.graph): Uint8Array {
+    this.setGraph(graph, config);
+    const percent = (value: number, length: number) => Math.round((value / length) * 100);
+    this.heights = moldRelief(mold, {
+      heights: this.heights!,
+      points: graph.points as [number, number][],
+      neighbors: graph.cells.c,
+      width: this.width,
+      height: this.height,
+      addHill: (x, y, height) => {
+        const px = percent(x, this.width);
+        const py = percent(y, this.height);
+        this.addHill("1", height, `${px}-${px}`, `${py}-${py}`);
+      },
+      addRange: (start, end, height) => this.addRange("1", height, "", "", start, end),
+      smooth: factor => this.smooth(factor),
+      current: () => this.heights!
+    });
+    return this.heights;
   }
 
   fromTemplate(graph: GridGraph, id: string, config: MapData["graph"] = options.map.graph): Uint8Array {

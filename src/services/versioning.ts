@@ -16,6 +16,7 @@ import { log } from "@/utils/logger";
  * Changes that may be interesting for end users go to docs/wiki/Changelog.md: the update window lists them from there.
  */
 
+import { Molds } from "@/geor/mold";
 import { Options } from "@/model/options/options-model";
 import { Pins } from "@/model/options/pins";
 import { Services } from "@/services";
@@ -123,6 +124,7 @@ function announceVersion(): void {
   const storedVersion = localStorage.getItem("version");
   if (!storedVersion || compareVersions(storedVersion, VERSION, { major: true, minor: true, patch: false }).isOlder) {
     setTimeout(() => {
+      if (Molds.active || options.map.geor) return; // Ge'or: do not cover a mold with the welcome dialog
       localStorage.setItem("version", VERSION); // stored once shown, so the window opens once
       Services.ReleaseNotes.open(storedVersion ? { afterUpdate: true } : { welcome: true });
     }, 6000);

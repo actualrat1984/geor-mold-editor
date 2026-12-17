@@ -244,8 +244,12 @@ class RiverModule {
       const land = cells.i.filter((i: number) => h[i] >= 20).sort((a: number, b: number) => h[b] - h[a]);
       const lakeOutCells = Lakes.defineClimateData(h);
 
+      // Ge'or: with split land a cell gets the rain of its own area, so rivers stay as large as the land is wide
+      const split = (options.map.graph.landSubdivision ?? 1) > 1;
+      const gridArea = grid.spacing ** 2;
+      const share = (i: number) => (split ? Math.min(1, cells.area[i] / gridArea) : 1);
       for (const i of land) {
-        cells.fl[i] += prec[cells.g[i]] / cellsNumberModifier; // add flux from precipitation
+        cells.fl[i] += (prec[cells.g[i]] * share(i)) / cellsNumberModifier; // add flux from precipitation
 
         // create lake outlet if lake is not in deep depression and flux > evaporation
         const lakes = lakeOutCells[i]

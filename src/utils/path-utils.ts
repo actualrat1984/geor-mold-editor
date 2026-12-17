@@ -259,6 +259,11 @@ export const getPolesOfInaccessibility = (
 
   const poles = Object.entries(isolines).map(([id, isoline]) => {
     const multiPolygon = isoline.polygons?.sort((a, b) => b.length - a.length) || [];
+    // Ge'or: a 20-unit tolerance can put the anchor outside a narrow enclave.
+    if (options.map.graph.detail) {
+      const [x, y] = polylabel(multiPolygon, 0.1);
+      return [id, [x, y]];
+    }
     const [x, y] = polylabel(multiPolygon, 20);
     return [id, [rn(x), rn(y)]];
   });

@@ -28,8 +28,12 @@ const rendered = new WeakMap<Element, { shape: RiverShape; fill: string | null }
 
 let editedRiverId: string | null = null; // edited river is rendered even when off-screen
 let basinColors: Map<string, string> | null = null;
+let riversRevision = 0;
+
+export const getRiversRevision = (): number => riversRevision;
 
 export function drawRivers(layer: Layer): void {
+  riversRevision++;
   log.time("drawRivers");
   const shapes: RiverShape[] = [];
   for (const river of pack.rivers) {
@@ -45,12 +49,14 @@ export function drawRivers(layer: Layer): void {
 
 /** Drop the paths and the scene behind them; the group elements stay, styled from the store */
 export function removeRivers(layer: Layer): void {
+  riversRevision++;
   scene.invalidate();
   for (const path of Array.from(layer.getEl().querySelectorAll("path"))) path.remove();
 }
 
 /** Re-render a single edited river, keeping its element (and its editor handlers) in place */
 export function redrawRiver(river: River): void {
+  riversRevision++;
   const shape = buildShape(river);
   if (!shape || !scene.valid) return;
   scene.set(shape);
@@ -140,6 +146,14 @@ function buildShape(river: River): RiverShape | null {
 
 function reconcileRivers({ root, bounds }: ViewportRenderContext): void {
   if (!scene.valid || !Layers.isOn("rivers")) return;
+  // Ge'or: when WebGL draws rivers on screen, skip SVG DOM path churn unless editing or highlighting basins
+  if (
+    root === document &&
+    !editedRiverId &&
+    !basinColors &&
+    document.getElementById("map")?.classList.contains("geor-gl")
+  )
+    return;
   const container = Layers.get("rivers").find(root);
   if (!container) return;
 

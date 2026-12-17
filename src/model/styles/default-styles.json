@@ -701,7 +701,7 @@
   },
   "labels": {
     "options": {
-      "zoomSize": "arithmetic"
+      "zoomSize": "geometric"
     },
     "groups": {
       "capital": {

@@ -1,4 +1,5 @@
 // Global layers registry: owns layers list, order, and svg skeleton
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import { Icons } from "@/model/icons";
 import { drawBiomes } from "@/renderers/draw-biomes";
 import { drawBorders } from "@/renderers/draw-borders";
@@ -52,6 +53,7 @@ export class LayersRegistry<Id extends string = string> {
   private active = new Set<Id>();
   private listeners = new Set<() => void>();
   private readonly defaultOrder: Id[]; // the registration order
+  private deferredSvg = new Map<string, Layer>();
 
   constructor(private layers: Layer<Id>[]) {
     for (const layer of layers) if (layer.params.permanent) this.active.add(layer.id);
@@ -256,9 +258,38 @@ export class LayersRegistry<Id extends string = string> {
 
   /** write visibility, dropping the style attribute when it carries nothing else: keeps the saved svg clean */
   private setVisible(element: SVGGElement, visible: boolean): void {
+    MapGLLayers.request(); // Ge'or: the GPU ground follows layer toggles
     element.style.display = visible ? "" : "none";
     if (!element.getAttribute("style")) element.removeAttribute("style");
   }
+
+  /** Ge'or: remember a GL-backed layer whose SVG paths were skipped until export or GL fallback */
+  deferSvg(layer: Layer): void {
+    this.deferredSvg.set(layer.id, layer);
+  }
+
+  /** Ge'or: materialize all deferred SVG layers (before SVG/PNG export or on WebGL2 fallback) */
+  flushDeferredSvg(): void {
+    if (!this.deferredSvg.size) return;
+    const layers = [...this.deferredSvg.values()];
+    this.deferredSvg.clear();
+    for (const layer of layers) layer.params.draw?.(layer);
+  }
+
+  clearDeferredSvg(): void {
+    this.deferredSvg.clear();
+  }
+}
+
+/** Ge'or: defer SVG path building while WebGL2 paints the ground; relief still builds its scene for instancing */
+function withGL(layer: Layer, draw: (layer: Layer) => unknown): void {
+  MapGLLayers.init();
+  if (MapGLLayers.active && layer.id !== "relief") {
+    Layers.deferSvg(layer);
+  } else {
+    draw(layer);
+  }
+  MapGLLayers.drawn();
 }
 
 // this order is the z-order, the init order and the draw order
@@ -288,7 +319,7 @@ const mapLayers = [
     keepContent: true,
     draw: drawLakes
   }),
-  new Layer({ id: "biomes", parent: "viewbox", draw: drawBiomes }),
+  new Layer({ id: "biomes", parent: "viewbox", draw: layer => withGL(layer, drawBiomes) }),
   new Layer({
     id: "cells",
     parent: "viewbox",
@@ -312,7 +343,7 @@ const mapLayers = [
     id: "relief",
     parent: "viewbox",
     icons: getReliefIconSets,
-    draw: drawRelief,
+    draw: layer => withGL(layer, drawRelief),
     erase: removeRelief
   }),
   new Layer({ id: "religions", parent: "viewbox", draw: drawReligions }),
@@ -321,7 +352,7 @@ const mapLayers = [
     id: "states",
     parent: "viewbox",
     children: ["statesBody", "statesHalo"].map(id => ({ id, tag: "g" })),
-    draw: drawStates
+    draw: layer => withGL(layer, drawStates)
   }),
   new Layer({ id: "provinces", parent: "viewbox", draw: drawProvinces }),
   new Layer({ id: "zones", parent: "viewbox", draw: drawZones }),
@@ -329,7 +360,7 @@ const mapLayers = [
     id: "borders",
     parent: "viewbox",
     children: ["stateBorders", "provinceBorders"].map(id => ({ id, tag: "g" })),
-    draw: drawBorders
+    draw: layer => withGL(layer, drawBorders)
   }),
   new Layer({
     id: "routes",

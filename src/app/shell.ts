@@ -40,6 +40,10 @@ const SHELL_TEXT: [string, string | null, string | null][] = [
   ["#toolsTab", t("Tools"), t("Click to open tools menu")],
   ["#aboutTab", t("About"), t("Click to see Generator info")],
   ["#newMapButton", t("New Map"), t("Generate a new map based on options")],
+  ["#importMoldButton", "Import mold", "Make a blank Ge'or mold from an image of a coastline"],
+  ["#generateMoldButton", "Generate mold", "Make a blank Ge'or mold of a nation's region in the Ge'or atlas"],
+  ["#applyMoldButton", "Apply to worldmap", "Send this mold's changed borders and new nations to the Ge'or world map"],
+  ["#addDetailButton", "Add detail", "Drag a box: the land inside gets finer cells for counties and small nations"],
   ["#exportButton", t("Export"), t("Select format to download image or export map data")],
   ["#saveButton", t("Save"), t("Save fully-functional map file")],
   ["#loadButton", t("Load"), t("Load fully-functional map (.map or .gz formats)")],
@@ -161,7 +165,7 @@ function addDragToUpload(): void {
 
 /** The app is a static site, but it fetches assets: opening index.html from disk cannot work */
 export function warnIfServerless(): boolean {
-  if (location.hostname) return false;
+  if (location.hostname || import.meta.env.MODE === "offline") return false; // Ge'or: the offline file carries its assets
 
   const wiki = "https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Run-FMG-locally";
   Dialog.message({

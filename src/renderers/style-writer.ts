@@ -1,9 +1,13 @@
 // The SVG projection of the style store: attrs written onto [data-layer] / [data-group] elements
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import { NODE_KEYS, type StyleElement } from "@/types/styles";
+
+const GL_STYLES = new Set<string>(["biomes", "states", "borders"]);
 
 class StyleWriterRenderer {
   /** Put the attrs of the named style elements onto their DOM elements */
   write(...ids: StyleElement[]): void {
+    if (ids.some(id => GL_STYLES.has(id))) MapGLLayers.request(); // Ge'or: the GPU layers read these styles
     for (const id of ids) {
       const root = document.querySelector(`[data-layer="${id}"]`);
       if (!root) continue;
@@ -19,6 +23,7 @@ class StyleWriterRenderer {
   /** Set or remove the one attribute at a store path (`[layer, ..., "attrs", name]`) on its element */
   writeAttr(path: string[]): void {
     const [id, ...rest] = path;
+    if (GL_STYLES.has(id)) MapGLLayers.request();
     const name = rest.at(-1);
     const keys = rest.slice(0, -1); // the attrs bag with the groups above it
     let element = document.querySelector(`[data-layer="${id}"]`);

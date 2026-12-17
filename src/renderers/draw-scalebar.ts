@@ -54,6 +54,8 @@ export function drawScaleBar(
     .attr("stroke", "#3d3d3d");
 
   const texts = content.append("g").attr("text-anchor", "middle").attr("font-family", "var(--serif)");
+  const total = (length * options.map.units.distance.scale) / scaleLevel;
+  const decimals = total < 5 ? 1 : 0;
   texts
     .selectAll("text")
     .data(range(0, 6))
@@ -65,7 +67,7 @@ export function drawScaleBar(
     .attr("dy", "-.6em")
     .text(
       (d: number) =>
-        rn((((d * length) / 5) * options.map.units.distance.scale) / scaleLevel) + (d < 5 ? "" : ` ${unit}`)
+        rn((((d * length) / 5) * options.map.units.distance.scale) / scaleLevel, decimals) + (d < 5 ? "" : ` ${unit}`)
     );
 
   if (label) {
@@ -113,7 +115,9 @@ export function drawScaleBar(
       val = rn(val, -2); // round to 100
     else if (val > 9)
       val = rn(val, -1); // round to 10
-    else val = rn(val); // round to 1
+    else if (val > 1)
+      val = rn(val); // round to 1
+    else val = Math.max(0.1, rn(val, 1)); // Ge'or: deep zoom sub-kilometer scale bar
     const length = (val * scaleLevel) / options.map.units.distance.scale; // actual length in pixels on this scale
     return length;
   }

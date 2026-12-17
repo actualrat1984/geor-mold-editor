@@ -22,7 +22,7 @@ export function moveCircle(x: number, y: number, r = 20): void {
   circle.setAttribute("r", String(r));
   // keep the outline readable down to a single-cell brush: dashes scale with the radius,
   // the stroke does not scale with the zoom
-  circle.setAttribute("stroke-dasharray", String(rn((2 * Math.PI * r) / DASHES, 2)));
+  circle.setAttribute("stroke-dasharray", String(rn((2 * Math.PI * r) / DASHES, 4)));
 }
 
 function createCircle(): SVGCircleElement {
