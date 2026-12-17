@@ -12,14 +12,18 @@ export function titlePixels(label: LabelData, zoom: number): number {
 
 export function sizeTitle(text: SVGTextElement, label: LabelData, zoom: number): void {
   if (label.moldArea === undefined) return;
-  const size = titlePixels(label, zoom) / zoom;
-  text.setAttribute("font-size", `${size}px`);
+  const px = titlePixels(label, zoom);
+  const [ax, ay] = label.anchor;
+  const dx = label.dx || 0;
+  const dy = label.dy || 0;
+  text.setAttribute("font-size", `${px}px`);
+  text.setAttribute("transform", `translate(${ax + dx} ${ay + dy}) scale(${1 / zoom}) translate(${-ax} ${-ay})`);
   text.setAttribute("text-anchor", "middle");
   text.setAttribute("dominant-baseline", "central");
   text.setAttribute("letter-spacing", "0");
   text.setAttribute("paint-order", "stroke");
   text.setAttribute("stroke", "#fff8dc");
   text.setAttribute("stroke-opacity", "0.8");
-  text.setAttribute("stroke-width", String(2 / zoom));
+  text.setAttribute("stroke-width", "2");
   text.setAttribute("stroke-linejoin", "round");
 }

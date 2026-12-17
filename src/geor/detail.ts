@@ -34,7 +34,7 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
       )
         continue;
     }
-    if (owner && areas[owner] <= 32) subpixels.push(i);
+    if (owner && areas[owner] <= 96) subpixels.push(i);
     pixels.push(land[i] ? i + 1 : -i - 1);
   }
   return { width, height, pixels, subpixels };
@@ -69,17 +69,31 @@ export function refineLand(
     cells.h[at++] = cells.h[i];
   }
   cells.p.length = cells.g.length = cells.h.length = at;
+  const jitter = (n: number) => {
+    const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return v - Math.floor(v) - 0.5; // [-0.5, 0.5)
+  };
   for (const pixel of used) {
     const i = Math.abs(pixel) - 1;
     const [x, y] = centre(i);
     const parent = Grid.findCell(x, y);
     const height = pixel > 0 ? Math.max(20, grid.cells.h[parent]) : Math.min(19, grid.cells.h[parent]);
     const radius = covered[i] === 2 ? 1 : 0;
-    for (let dx = -radius; dx <= radius; dx++)
-      for (let dy = -radius; dy <= radius; dy++) {
-        cells.p.push([x + (dx * sx) / 3, y + (dy * sy) / 3]);
-        cells.g.push(parent);
-        cells.h.push(height);
-      }
+    if (radius === 0) {
+      cells.p.push([x + jitter(i + 0.13) * 0.36 * sx, y + jitter(i + 0.71) * 0.36 * sy]);
+      cells.g.push(parent);
+      cells.h.push(height);
+    } else {
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++) {
+          const seed = i * 9 + (dx + 1) * 3 + (dy + 1);
+          cells.p.push([
+            x + (dx * sx) / 3 + jitter(seed + 0.17) * 0.2 * sx,
+            y + (dy * sy) / 3 + jitter(seed + 0.53) * 0.2 * sy
+          ]);
+          cells.g.push(parent);
+          cells.h.push(height);
+        }
+    }
   }
 }

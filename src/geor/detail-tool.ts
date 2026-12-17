@@ -5,6 +5,7 @@ import { pointer, quadtree } from "d3";
 import { MapRestoration } from "@/model/map-restoration";
 import { Layers } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
+import { viewport } from "@/renderers/viewport/viewport";
 import type { Point } from "@/types/global";
 import { Dialog } from "@/ui/dialog/dialog";
 import { toast } from "@/ui/toasts";
@@ -12,9 +13,9 @@ import { log } from "@/utils/logger";
 import { ensureEl } from "@/utils/node-utils";
 
 export type DetailBox = [number, number, number, number, number]; // left, top, right, bottom, side
-const MAX_SIDE = 16;
-const MAX_CELLS = 2_000_000; // past this the browser runs short of memory while rebuilding
-const TARGETS_KM = [20, 10, 5, 3];
+const MAX_SIDE = 48;
+const MAX_CELLS = 3_000_000; // past this the browser runs short of memory while rebuilding
+const TARGETS_KM = [16, 8, 4, 2, 1];
 
 let overlay: HTMLDivElement | null = null;
 
@@ -145,6 +146,28 @@ export function startDetailTool(): void {
   rect.style.cssText =
     "position:absolute;border:2px dashed #fff;background:#fff3;box-shadow:0 0 0 1px #0008;display:none";
   overlay.append(rect);
+  if (viewport.scale >= 10) {
+    const viewBtn = document.createElement("button");
+    viewBtn.id = "georDetailView";
+    viewBtn.textContent = "Refine current view";
+    viewBtn.style.cssText =
+      "position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:4px;border:1px solid #fff8;background:rgba(20,26,30,.88);color:#fff;cursor:pointer;z-index:2;font:13px/1.3 sans-serif";
+    viewBtn.addEventListener("pointerdown", e => e.stopPropagation());
+    viewBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      const { width, height } = options.map.graph;
+      const pad = grid.spacing * 0.75;
+      const box: [number, number, number, number] = [
+        Math.max(0, -viewport.x / viewport.scale - pad),
+        Math.max(0, -viewport.y / viewport.scale - pad),
+        Math.min(width, (viewport.width - viewport.x) / viewport.scale + pad),
+        Math.min(height, (viewport.height - viewport.y) / viewport.scale + pad)
+      ];
+      stop();
+      askSize(box);
+    });
+    overlay.append(viewBtn);
+  }
   document.body.append(overlay);
   window.addEventListener("keydown", onKey, true);
   toast("Drag a box over the land that needs finer cells. Esc cancels", "info");

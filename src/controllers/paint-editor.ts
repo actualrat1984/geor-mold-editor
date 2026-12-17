@@ -7,6 +7,7 @@ import {
   removePaintOverlayCells,
   updatePaintOverlay
 } from "@/renderers/overlays/paint-overlay";
+import { viewport } from "@/renderers/viewport/viewport";
 import type { Point } from "@/types/global";
 import { Dialog } from "@/ui/dialog/dialog";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
@@ -199,7 +200,13 @@ function startPainting(_point: Point, radius: number) {
   let recorded = false;
 
   return ([x, y]: Point) => {
-    const found = radius > 5 ? Pack.findAll(x, y, radius) : [Pack.findCell(x, y)];
+    const found =
+      radius > 5 || viewport.scale > 4
+        ? (() => {
+            const all = Pack.findAll(x, y, radius);
+            return all.length ? all : [Pack.findCell(x, y)];
+          })()
+        : [Pack.findCell(x, y)];
     const cells = found.filter((cell): cell is number => cell !== undefined);
     const selectedId = getState().selectedId;
     if (!cells.length || selectedId === undefined || !paintCells(cells, selectedId, historyEntry) || recorded) return;

@@ -1,6 +1,7 @@
 // The instrument every brush tool over the map shares
 import { type D3DragEvent, drag, pointer, select } from "d3";
 import { moveCircle, removeCircle } from "@/renderers/overlays/brush-circle";
+import { viewport } from "@/renderers/viewport/viewport";
 import type { Point } from "@/types/global";
 import { applyDefaultViewboxEvents } from "@/ui/map/viewbox-events";
 import { createBrushStroke } from "@/utils/brush-utils";
@@ -120,13 +121,18 @@ export class MapBrush {
     this.refresh();
   }
 
+  private scaledRadius(r = this.currentRadius): number {
+    return viewport.scale > 4 ? r / (viewport.scale / 4) : r;
+  }
+
   /** the circle and the tool's overlay follow the pointer, at most once per animation frame */
   refresh(): void {
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      moveCircle(...this.currentPoint, this.currentRadius);
-      this.options.onMove?.(this.currentPoint, this.currentRadius);
+      const radius = this.scaledRadius();
+      moveCircle(...this.currentPoint, radius);
+      this.options.onMove?.(this.currentPoint, radius);
     });
   }
 
@@ -136,7 +142,7 @@ export class MapBrush {
       return;
     }
 
-    const radius = this.currentRadius; // the size is frozen for the stroke
+    const radius = this.scaledRadius(); // the size is frozen for the stroke
     const origin: Point = [event.x, event.y];
     this.currentPoint = origin;
 
@@ -173,9 +179,10 @@ export class MapBrush {
   /** shift + drag sizes the brush instead of painting: right and up grow it, left and down shrink it */
   private resizeGesture(event: D3DragEvent<SVGGElement, unknown, unknown>): void {
     const [from, origin] = [this.currentRadius, [event.x, event.y]];
+    const k = Math.max(1, viewport.scale / 4);
     this.currentPoint = [event.x, event.y];
     event.on("drag", ({ x, y }: D3DragEvent<SVGGElement, unknown, unknown>) =>
-      this.resize(from + (x - origin[0]) - (y - origin[1]))
+      this.resize(from + (x - origin[0] - (y - origin[1])) * k)
     );
   }
 

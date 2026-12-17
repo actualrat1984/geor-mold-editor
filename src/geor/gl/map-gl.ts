@@ -11,7 +11,7 @@ import { getReliefShapes } from "@/renderers/draw-relief-icons";
 import { Layers } from "@/renderers/layers";
 import { viewport } from "@/renderers/viewport/viewport";
 import { log } from "@/utils/logger";
-import { groupCells, visibleRanges, type Zone } from "./zones";
+import { groupCells, groupInstances, visibleRanges, type Zone } from "./zones";
 
 const MAP_CLASS = "geor-gl";
 const TEX_WIDTH = 2048;
@@ -133,6 +133,8 @@ class MapGL {
   private cellVao: WebGLVertexArrayObject | null = null;
   private cellBuffer: WebGLBuffer | null = null;
   private zones: Zone[] = [];
+  private reliefZones: Zone[] = [];
+  private reliefIconLoc = -1;
   private reliefVao: WebGLVertexArrayObject | null = null;
   private reliefBuffer: WebGLBuffer | null = null;
   private reliefCount = 0;
@@ -152,7 +154,7 @@ class MapGL {
   private dataDirty = true;
   private frame = 0;
   failed = false;
-  stats = { vertices: 0, totalVertices: 0, frames: 0, uploads: 0, lastFrameMs: 0 }; // read by tests and the console (globalThis.georMapGL)
+  stats = { vertices: 0, totalVertices: 0, zones: 0, visibleZones: 0, frames: 0, uploads: 0, lastFrameMs: 0 }; // read by tests and the console (globalThis.georMapGL)
 
   get active(): boolean {
     return !!this.gl && !this.failed;
@@ -294,6 +296,7 @@ class MapGL {
     const { width, height } = options.map.graph;
     const { zones, ids, total } = groupCells(cells.p, cells.v, vertices.p, width, height);
     this.zones = zones;
+    this.stats.zones = zones.length;
     this.stats.totalVertices = total;
     const data = new Float32Array(total * 3);
     const offsets = zones.map(z => z.first * 3);
@@ -416,10 +419,15 @@ class MapGL {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
+      const { zones, ids } = groupInstances(shapes, options.map.graph.width, options.map.graph.height);
+      const offsets = zones.map(z => z.first * 4);
       const instances = new Float32Array(shapes.length * 4);
       shapes.forEach((s, i) => {
-        instances.set([s.x, s.y, s.size, slots.get(s.href) ?? 0], i * 4);
+        const at = offsets[ids[i]];
+        instances.set([s.x, s.y, s.size, slots.get(s.href) ?? 0], at);
+        offsets[ids[i]] = at + 4;
       });
+      this.reliefZones = zones;
       const program = this.reliefProgram!;
       this.reliefVao ??= gl.createVertexArray();
       gl.bindVertexArray(this.reliefVao);
@@ -433,8 +441,9 @@ class MapGL {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.reliefBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, instances, gl.STATIC_DRAW);
       const icon = gl.getAttribLocation(program, "aIcon");
+      this.reliefIconLoc = icon;
       gl.enableVertexAttribArray(icon);
-      gl.vertexAttribPointer(icon, 4, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribPointer(icon, 4, gl.FLOAT, false, 16, 0);
       gl.vertexAttribDivisor(icon, 1);
       gl.bindVertexArray(null);
       gl.useProgram(program);
@@ -498,6 +507,7 @@ class MapGL {
       if (Layers.isOn("relief")) void this.buildRelief();
 
       const ranges = visibleRanges(this.zones, viewport, cssW, cssH);
+      this.stats.visibleZones = ranges.length;
       this.stats.vertices = ranges.reduce((n, z) => n + z.count, 0);
       const style = this.getStyle(ratio);
       const { oceanBase, land } = style;
@@ -532,18 +542,26 @@ class MapGL {
 
       cells(0); // ocean by depth and the landmass
       if (Layers.isOn("biomes")) cells(1, style.biomesAlpha);
-      if (Layers.isOn("relief") && this.reliefCount) {
-        const rl = this.reliefLoc!;
-        gl.useProgram(this.reliefProgram!);
-        gl.uniform4f(rl.uView, viewport.scale, viewport.x, viewport.y, 0);
-        gl.uniform2f(rl.uSize, cssW, cssH);
-        gl.uniform1f(rl.uAlpha, style.reliefAlpha);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.textures.atlas);
-        gl.uniform1i(rl.uAtlas, 0);
-        gl.bindVertexArray(this.reliefVao);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.reliefCount);
-        gl.bindVertexArray(null);
+      const reliefFade = Math.max(0, Math.min(1, (32 - viewport.scale) / 16));
+      if (Layers.isOn("relief") && this.reliefCount && reliefFade > 0) {
+        const reliefRanges = visibleRanges(this.reliefZones, viewport, cssW, cssH);
+        if (reliefRanges.length) {
+          const rl = this.reliefLoc!;
+          gl.useProgram(this.reliefProgram!);
+          gl.uniform4f(rl.uView, viewport.scale, viewport.x, viewport.y, 0);
+          gl.uniform2f(rl.uSize, cssW, cssH);
+          gl.uniform1f(rl.uAlpha, style.reliefAlpha * reliefFade);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, this.textures.atlas);
+          gl.uniform1i(rl.uAtlas, 0);
+          gl.bindVertexArray(this.reliefVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.reliefBuffer);
+          for (const { first, count } of reliefRanges) {
+            gl.vertexAttribPointer(this.reliefIconLoc, 4, gl.FLOAT, false, 16, first * 16);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+          }
+          gl.bindVertexArray(null);
+        }
       }
       if (Layers.isOn("states")) cells(2, style.statesAlpha);
       if (Layers.isOn("borders")) this.drawBorders(width, height, style, cells);
