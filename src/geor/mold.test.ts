@@ -115,8 +115,9 @@ describe("Ge'or molds", () => {
       land: Uint8Array.from(owners),
       nations: [{ key: "s-a", name: "A", fill: "#abcdff" }]
     });
-    expect(detail?.pixels).toEqual([-4951, -5050, 5051, -5052, -5151]);
+    expect(detail?.pixels).toEqual([-4951, -5050, 5051, -5052, -5151, -4950, -4952, -5150, -5152]);
     expect(detail?.subpixels).toEqual([5050]);
+    expect(detail?.version).toBe(2);
     const previous = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
     try {
       globalThis.options = Options.getDefaultOptions();
@@ -142,6 +143,15 @@ describe("Ge'or molds", () => {
       options.map.graph = JSON.parse(JSON.stringify(options.map.graph));
       Pack.generate();
       expect(pack.cells.p).toEqual(before);
+      // a map saved before version 2 keeps its pixel centres on the lattice
+      options.map.graph.detail = { width: 100, height: 100, pixels: [5051], subpixels: [5050] };
+      Pack.generate();
+      const island = pack.cells.p.filter((_, i) => pack.cells.h[i] >= 20);
+      expect(island.map(([x, y]) => [Math.round(x * 3 - 0.5), Math.round(y * 3 - 0.5)]).sort()).toEqual(
+        [150, 151, 152].flatMap(x => [150, 151, 152].map(y => [x, y])).sort()
+      );
+      const offLattice = (v: number) => Math.abs(v * 3 - 0.5 - Math.round(v * 3 - 0.5));
+      for (const [x, y] of island) expect(offLattice(x) + offLattice(y)).toBeLessThan(1e-9);
     } finally {
       Object.assign(globalThis, previous);
     }

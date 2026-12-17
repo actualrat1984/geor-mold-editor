@@ -23,7 +23,12 @@ export interface Detail {
   height: number;
   pixels: number[];
   subpixels?: number[];
+  shore?: number[]; // open-sea pixels beside kept land, used where the grid has sea too
+  version?: number; // 2: small islands kept whole with a water ring, jittered points; absent in maps saved before
 }
+
+export const DETAIL_VERSION = 2;
+const SMALL_ISLAND = 1024; // pixels: about two grid cells on the planet mold
 
 // Signed, one-based raster positions let .map rebuild the same mesh without the atlas or its artwork.
 export function planDetail({ width, height, land, owners, nations }: Mold): Detail | undefined {
@@ -53,7 +58,99 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
     if (owner && areas[owner] <= 32) subpixels.push(i);
     pixels.push(land[i] ? i + 1 : -i - 1);
   }
-  return { width, height, pixels, subpixels };
+  // A small island the grid is too coarse to hold: kept whole and ringed with water, else its few kept pixels
+  // have no sea points near and their cells run out hundreds of km. Large land keeps its rivers and grid coast.
+  const n = owners.length;
+  const kept = new Uint8Array(n);
+  for (const pixel of pixels) kept[Math.abs(pixel) - 1] = 1;
+  const seen = new Uint8Array(n); // 1: in a small island, 2: in large land
+  const island: number[] = [];
+  const count = pixels.length;
+  for (let k = 0; k < count; k++) {
+    const seed = pixels[k] - 1;
+    if (seed < 0 || seen[seed]) continue;
+    island.length = 0;
+    island.push(seed);
+    seen[seed] = 1;
+    let large = false;
+    for (let q = 0; q < island.length && !large; q++) {
+      const i = island[q];
+      const x = i % width;
+      const y = (i - x) / width;
+      for (let dy = -1; dy <= 1 && !large; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const j = ny * width + nx;
+          if (!land[j] || seen[j] === 1) continue;
+          if (seen[j] === 2 || island.length >= SMALL_ISLAND) {
+            large = true;
+            break;
+          }
+          seen[j] = 1;
+          island.push(j);
+        }
+    }
+    if (large) {
+      for (const i of island) seen[i] = 2;
+      continue;
+    }
+    for (const i of island) {
+      if (!kept[i]) {
+        kept[i] = 1;
+        pixels.push(i + 1);
+      }
+      const x = i % width;
+      const y = (i - x) / width;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const j = ny * width + nx;
+          if (kept[j] || land[j]) continue;
+          kept[j] = 1;
+          pixels.push(-j - 1);
+        }
+    }
+  }
+  // Kept land on any coast gets open sea beside it too; narrow water (rivers up to 3 px) is left to the land.
+  // Only a candidate: refineLand uses it where the grid has sea as well, so no land or river is cut
+  const openSea = (j: number) => {
+    const x = j % width;
+    const y = (j - x) / width;
+    let water = 0;
+    let all = 0;
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        all++;
+        if (!land[ny * width + nx]) water++;
+      }
+    return water * 2 >= all;
+  };
+  const shore: number[] = [];
+  const landCount = pixels.length;
+  for (let k = 0; k < landCount; k++) {
+    if (pixels[k] < 0) continue;
+    const i = pixels[k] - 1;
+    const x = i % width;
+    const y = (i - x) / width;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const j = ny * width + nx;
+        if (kept[j] || land[j] || !openSea(j)) continue;
+        kept[j] = 1;
+        shore.push(j);
+      }
+  }
+  return { width, height, pixels, subpixels, shore, version: DETAIL_VERSION };
 }
 
 // Replace coincident simulation points, keeping the surrounding terrain and the original grid for climate.
@@ -63,6 +160,12 @@ export function refineLand(
   fineSide?: (x: number, y: number) => number // Ge'or Add detail: land cells per grid cell side at a grid point
 ): void {
   const { width, height, pixels } = detail;
+  // pixel centres on an exact lattice give collinear rows whose cells run off as long needles; saved v1 maps keep them
+  const spread = (detail.version ?? 1) >= 2 ? 0.3 : 0;
+  const jitter = (n: number) => {
+    const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return v - Math.floor(v) - 0.5;
+  };
   const sx = options.map.graph.width / width,
     sy = options.map.graph.height / height;
   const centre = (i: number) => [((i % width) + 0.5) * sx, (Math.floor(i / width) + 0.5) * sy] as const;
@@ -72,10 +175,15 @@ export function refineLand(
     const parent = Grid.findCell(...centre(pixel - 1));
     return grid.cells.h[parent] >= 20 && grid.spacing / fineSide(...grid.points[parent]) < Math.max(sx, sy);
   };
-  const used = fineSide ? pixels.filter(pixel => !finer(pixel)) : pixels;
+  const used = fineSide ? pixels.filter(pixel => !finer(pixel)) : pixels.slice(); // the shore must not enter the plan
   const covered = new Uint8Array(width * height);
   for (const pixel of used) covered[Math.abs(pixel) - 1] = 1;
   for (const pixel of detail.subpixels ?? []) if (covered[pixel]) covered[pixel] = 2;
+  for (const j of detail.shore ?? []) {
+    if (covered[j] || grid.cells.h[Grid.findCell(...centre(j))] >= 20) continue;
+    covered[j] = 1;
+    used.push(-j - 1);
+  }
   let at = 0;
   for (let i = 0; i < cells.p.length; i++) {
     const [x, y] = cells.p[i];
@@ -93,7 +201,12 @@ export function refineLand(
     const radius = covered[i] === 2 ? 1 : 0;
     for (let dx = -radius; dx <= radius; dx++)
       for (let dy = -radius; dy <= radius; dy++) {
-        cells.p.push([x + (dx * sx) / 3, y + (dy * sy) / 3]);
+        const seed = i * 9 + (dx + 1) * 3 + dy + 1;
+        const k = radius ? spread / 3 : spread;
+        cells.p.push([
+          x + (dx * sx) / 3 + jitter(seed + 0.17) * k * sx,
+          y + (dy * sy) / 3 + jitter(seed + 0.53) * k * sy
+        ]);
         cells.g.push(parent);
         cells.h.push(height);
       }
