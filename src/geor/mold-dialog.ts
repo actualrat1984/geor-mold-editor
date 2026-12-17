@@ -209,6 +209,8 @@ export function listenToAtlas(): void {
       return toast("The atlas sent an unreadable mold", "error");
     const mold: Mold = { name, source: "atlas", width, height, land: Uint8Array.from(land), kmPerPixel, latitude };
     if (world) mold.world = world;
+    const density = Number(data.mold.density);
+    if (Number.isInteger(density) && density >= 1 && density <= 13) mold.density = density;
     if (owners && Array.isArray(nations)) {
       mold.owners = Uint16Array.from(owners);
       mold.nations = nations.map(n => ({

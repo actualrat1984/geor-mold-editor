@@ -51,6 +51,11 @@ describe("Ge'or molds", () => {
     const geography = Molds.geography(mold);
     expect(geography.mapSize).toBeCloseTo(10);
     expect(geography.latitude).toBeCloseTo((30 / 162) * 100);
+    expect(Molds.geography({ ...mold, latitude: { north: 90, span: 180 } })).toEqual({
+      mapSize: 100,
+      latitude: 50,
+      longitude: 50
+    });
     const { width, height } = Molds.mapSize(mold);
     expect(width / height).toBeCloseTo(1.5, 2);
   });

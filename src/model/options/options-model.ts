@@ -267,7 +267,7 @@ class OptionsModel {
 
     // the slider holds a density step; the cell count it stands for is derived where it is used
     graph.density = Molds.active
-      ? MOLD_POINTS_DENSITY // Ge'or: a mold needs fine cells for its coastline
+      ? (Molds.active.density ?? MOLD_POINTS_DENSITY) // Ge'or: a mold needs fine cells for its coastline
       : Pins.rolls("points")
         ? DEFAULT_DENSITY
         : Pins.valueOr("points", graph.density);

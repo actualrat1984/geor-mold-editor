@@ -12,6 +12,7 @@ export type Mold = {
   latitude?: { north: number; span: number }; // degrees: the atlas knows where the region lies on Ge'or
   /** From the atlas: where the mold lies on the world map, and who owns each pixel (index into `nations`, 0 none) */
   world?: MoldWorld;
+  density?: number; // a points-slider step for larger molds, such as the whole planet
   owners?: Uint16Array;
   nations?: MoldNation[];
 };
@@ -53,7 +54,7 @@ export const Molds = {
   geography(mold: Mold): { mapSize: number; latitude: number; longitude: number } {
     const { north, span } = mold.latitude ?? DEFAULT_LATITUDE;
     const mapSize = Math.min(100, Math.max(1, (span / 180) * 100));
-    const latitude = Math.min(100, Math.max(0, ((90 - north) / (180 - span)) * 100));
+    const latitude = span >= 179.9 ? 50 : Math.min(100, Math.max(0, ((90 - north) / (180 - span)) * 100)); // pole to pole: centred
     return { mapSize, latitude, longitude: 50 };
   },
   /** The map extent for a mold: its aspect ratio at about four megapixels of map space */
