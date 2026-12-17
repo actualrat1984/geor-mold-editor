@@ -6,6 +6,7 @@ import { getGroupStyle } from "./label-groups";
 import { ANGLES, findBestRayPair, type Ray, raycast } from "./label-raycast";
 
 const MIN_FONT_SIZE = 40;
+const MOLD_MIN_FONT_SIZE = 4; // Ge'or: mold names shrink to fit tiny nations and appear once zoomed in (mold-politics.ts)
 const MAX_FONT_SIZE = 160;
 const MIN_FULL_NAME_SIZE = 70;
 const PATH_USAGE = 0.9;
@@ -22,6 +23,7 @@ export function fitStateLabel(state: State, group: string): { pathPoints: Point[
   if (!cellsNumber) return { pathPoints: [], text: mode === "short" ? state.name : fullName, fontSize: 100 };
 
   const groupStyle = getGroupStyle({ name: group, type: "state" });
+  const minFontSize = group.startsWith("mold-") ? MOLD_MIN_FONT_SIZE : MIN_FONT_SIZE;
   const baseFontSize = Number.parseFloat(groupStyle.attrs["font-size"]) || 22;
   const letterSpacing = groupStyle.attrs["letter-spacing"] || 0;
   const displayed = applyTextTransform(groupStyle.attrs.style); // uppercase runs wider than the stored name
@@ -34,18 +36,18 @@ export function fitStateLabel(state: State, group: string): { pathPoints: Point[
       return ((pathLength * PATH_USAGE - spacingWidth) / textWidth) * 100;
     };
 
-    const initialFontSize = fixedFontSize ?? minmax(getFontSize(basePath.length), MIN_FONT_SIZE, MAX_FONT_SIZE);
+    const initialFontSize = fixedFontSize ?? minmax(getFontSize(basePath.length), minFontSize, MAX_FONT_SIZE);
     const offset = baseFontSize * (initialFontSize / 100) * lines.length * LINE_HALF_HEIGHT;
     let fittedPath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, offset);
 
-    if (!fittedPath.length && initialFontSize > MIN_FONT_SIZE) {
-      const minOffset = baseFontSize * (MIN_FONT_SIZE / 100) * lines.length * LINE_HALF_HEIGHT;
+    if (!fittedPath.length && initialFontSize > minFontSize) {
+      const minOffset = baseFontSize * (minFontSize / 100) * lines.length * LINE_HALF_HEIGHT;
       fittedPath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, minOffset);
     }
     if (!fittedPath.length) fittedPath = basePath;
 
     const fitFontSize = fixedFontSize ?? getFontSize(fittedPath.length);
-    const fontSize = fixedFontSize ?? minmax(rn(fitFontSize), MIN_FONT_SIZE, MAX_FONT_SIZE);
+    const fontSize = fixedFontSize ?? minmax(rn(fitFontSize), minFontSize, MAX_FONT_SIZE);
     const requiredPathLength = ((textWidth * (fontSize / 100) + spacingWidth) / PATH_USAGE) * PATH_EXTENSION;
     const pathPoints =
       fontSize < 100 ? extendPathShoulders(fittedPath.pathPoints, requiredPathLength) : fittedPath.pathPoints;

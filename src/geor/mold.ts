@@ -12,7 +12,7 @@ export type Mold = {
   latitude?: { north: number; span: number }; // degrees: the atlas knows where the region lies on Ge'or
   /** From the atlas: where the mold lies on the world map, and who owns each pixel (index into `nations`, 0 none) */
   world?: MoldWorld;
-  density?: number; // a points-slider step for larger molds, such as the whole planet
+  points?: number; // grid cells, for molds that need more than the default (the whole planet)
   owners?: Uint16Array;
   nations?: MoldNation[];
 };
@@ -25,7 +25,9 @@ export type MoldNation = { key: string; name: string; fill: string };
 const DEFAULT_LATITUDE = { north: 63, span: 36 }; // an imported image: a temperate band around 45°N
 
 export const MOLD_TEMPLATE = "geor-mold";
-export const MOLD_POINTS_DENSITY = 7; // 40,000 cells: a recognisable coastline that still edits smoothly
+export const MOLD_POINTS_DENSITY = 13; // the slider's top step, shown while a mold is generated
+const MOLD_POINTS = 200_000; // five times the cells of earlier molds: borders fine enough to draw counties
+const MAX_POINTS = 400_000;
 const MAX_SIDE = 1400; // masks are analysed at most this large
 
 let active: Mold | null = null;
@@ -42,6 +44,10 @@ export const Molds = {
     const x = Math.min(mold.width - 1, Math.max(0, Math.floor(u * mold.width)));
     const y = Math.min(mold.height - 1, Math.max(0, Math.floor(v * mold.height)));
     return mold.land[y * mold.width + x] === 1;
+  },
+  /** Grid cells for a mold: its own request within limits, or the default */
+  points(mold: Mold): number {
+    return Math.round(Math.min(MAX_POINTS, Math.max(10_000, mold.points ?? MOLD_POINTS)));
   },
   /** The atlas nation at a relative position: an index into `nations` (1-based), 0 for none */
   ownerAt(mold: Mold, u: number, v: number): number {
@@ -299,7 +305,7 @@ export function moldRelief(mold: Mold, tools: ReliefTools): Uint8Array {
 
   const landCells = [...land.keys()].filter(i => land[i]);
   if (landCells.length) {
-    const deepest = Math.max(...landCells.map(i => d[i]));
+    const deepest = landCells.reduce((most, i) => Math.max(most, d[i]), 0); // no spread: hundreds of thousands of cells
     const inland = landCells.filter(i => d[i] >= Math.max(2, deepest * 0.25));
     const pool = inland.length ? inland : landCells;
     const pick = () => pool[Math.floor(Math.random() * pool.length)];

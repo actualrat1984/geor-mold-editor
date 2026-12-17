@@ -20,13 +20,15 @@ removed. Atlas nations come back as locked states with their atlas names, colour
 (each gets an automatic capital, as the generator requires). The mold's frame and each cell's original state are kept
 in `options.map.geor`, so they are saved in the `.map` file and Apply to worldmap still works after reopening it.
 
-Molds use 40,000 cells, show trees and grass at 20% density (none on a world-scale mold), leave the ice layer off and
-redraw labels and relief once a zoom settles (the "speed" performance preset, now the default). Together these keep a
-large mold smooth to pan and zoom.
+Molds use 200,000 cells (the atlas asks for 300,000 for the whole planet), beyond the Points slider's 100,000, so
+borders can be drawn at county scale. Generating takes longer: about 25 s for a nation's region and 40 s for the
+planet. Trees and grass show at 20% density (none on the planet), the ice layer starts off, and labels and relief
+redraw once a zoom settles (the "speed" performance preset, now the default), which keeps panning smooth.
 
-Nation names are spread over zoom levels by size: the 30 largest always (`mold-large`), the next 100 from zoom 2
-(`mold-medium`) and the rest from zoom 4 (`mold-small`). Change the ranges in the Labels editor, or move a nation's name
-to another group. The placeholder capitals have no icons and no names.
+Nation names fit inside their nation however small it is (mold label groups may shrink below the generator's usual
+minimum) and appear at the first zoom where they are readable: groups `mold-z1`, `mold-z2`, `mold-z4`, `mold-z8` and
+`mold-z16`. Change their ranges in the Labels editor, or move a nation's name to another group. The placeholder capitals
+have no icons and no names.
 
 ## Build the offline file
 
@@ -43,7 +45,7 @@ it in the same folder as `Geor-Atlas-*.html`. `npm run dev` still runs the norma
 - `src/geor/`: molds (`mold.ts`), politics and atlas nations (`mold-politics.ts`), the dialogs and the atlas hand-off
   (`mold-dialog.ts`), the world-map patch (`mold-apply.ts`).
 - Small hooks marked `Ge'or` in `heightmap-generator.ts` (mold heights), `generation-pipeline.ts` (last step),
-  `options-model.ts` (cell density, latitude, default performance preset), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
+  `options-model.ts` (cell count, latitude, default performance preset), `fit-state-label.ts` (smaller minimum for mold names), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
   and `shell.ts` (`warnIfServerless` allows the offline file).
 - `vite.config.ts` (`--mode offline`) and `scripts/build-offline.mjs`.
 

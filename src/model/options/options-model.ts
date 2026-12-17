@@ -267,7 +267,7 @@ class OptionsModel {
 
     // the slider holds a density step; the cell count it stands for is derived where it is used
     graph.density = Molds.active
-      ? (Molds.active.density ?? MOLD_POINTS_DENSITY) // Ge'or: a mold needs fine cells for its coastline
+      ? MOLD_POINTS_DENSITY // Ge'or: the slider's top step while a mold's own cell count applies (see map.graph)
       : Pins.rolls("points")
         ? DEFAULT_DENSITY
         : Pins.valueOr("points", graph.density);
@@ -323,7 +323,8 @@ class OptionsModel {
 
     // and the requests it consumes
     const { width, height, density, sampling, jitter } = graph;
-    map.graph = { width, height, points: getPointsNumber(density), sampling, jitter };
+    const points = Molds.active ? Molds.points(Molds.active) : getPointsNumber(density); // Ge'or: molds pass the slider's range
+    map.graph = { width, height, points, sampling, jitter };
     map.cultures.set = cultures.set;
     options.map = map;
     this.repairSets();
