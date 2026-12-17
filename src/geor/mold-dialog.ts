@@ -194,14 +194,30 @@ let lastAtlasMold: number | undefined;
 export function listenToAtlas(): void {
   window.addEventListener("message", event => {
     if (!window.opener || event.source !== window.opener) return; // only the atlas window that opened this editor
+    const reply = event.data as { type?: string; claims?: number; error?: string } | undefined;
+    if (reply?.type === "geor-applied")
+      return toast(`The atlas applied ${reply.claims} region(s) to the world map`, "success");
+    if (reply?.type === "geor-apply-failed")
+      return toast(`The atlas could not apply the mold: ${reply.error}`, "error");
     const data = event.data as AtlasMold | undefined;
     if (data?.type !== "geor-mold" || !data.mold?.land) return;
     if (data.mold.id !== undefined && data.mold.id === lastAtlasMold) return; // the same hand-off delivered twice
     lastAtlasMold = data.mold.id;
-    const { name, width, height, land, kmPerPixel, latitude } = data.mold;
-    if (!(width > 0 && height > 0) || land.length !== width * height)
+    const { name, width, height, land, kmPerPixel, latitude, world, owners, nations } = data.mold;
+    const size = width * height;
+    if (!(width > 0 && height > 0) || land.length !== size || (owners && owners.length !== size))
       return toast("The atlas sent an unreadable mold", "error");
-    openMold({ name, source: "atlas", width, height, land: Uint8Array.from(land), kmPerPixel, latitude }, false);
+    const mold: Mold = { name, source: "atlas", width, height, land: Uint8Array.from(land), kmPerPixel, latitude };
+    if (world) mold.world = world;
+    if (owners && Array.isArray(nations)) {
+      mold.owners = Uint16Array.from(owners);
+      mold.nations = nations.map(n => ({
+        key: String(n.key),
+        name: String(n.name).slice(0, 180),
+        fill: String(n.fill)
+      }));
+    }
+    openMold(mold, false);
   });
   if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "geor-mold-ready" }, "*");
 }

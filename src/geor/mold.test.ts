@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanMask, DEFAULT_MASK_SETTINGS, type Mold, Molds, maskFromImage } from "./mold";
+import { nestRings } from "./mold-apply";
 
 /** A sea-blue image with a parchment island, a dark coastline, a lake and a black label in the sea */
 function picture(width = 120, height = 80) {
@@ -52,5 +53,18 @@ describe("Ge'or molds", () => {
     expect(geography.latitude).toBeCloseTo((30 / 162) * 100);
     const { width, height } = Molds.mapSize(mold);
     expect(width / height).toBeCloseTo(1.5, 2);
+  });
+
+  it("nests boundary rings into polygons with holes, keeping islands inside holes as polygons", () => {
+    const square = (a: number, b: number): [number, number][] => [
+      [a, a],
+      [b, a],
+      [b, b],
+      [a, b],
+      [a, a]
+    ];
+    const polygons = nestRings([square(0, 10), square(2, 8), square(4, 6), square(20, 22)]);
+    expect(polygons.map(p => p.length).sort()).toEqual([1, 1, 2]);
+    expect(polygons.find(p => p.length === 2)![1]).toEqual(square(2, 8));
   });
 });

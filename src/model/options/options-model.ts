@@ -118,7 +118,7 @@ class OptionsModel {
         emblems: { showAll: false, shape: "culture" },
         labels: { showAll: false },
         heightmapEditor: { renderOcean: false, showDrainage: false, allowErosion: true },
-        performance: { shapeRendering: "optimizeSpeed", stateHalos: false, viewportRedraw: "continuous" }, // "balance"
+        performance: { shapeRendering: "optimizeSpeed", stateHalos: false, viewportRedraw: "settled" }, // Ge'or: "speed", molds are dense
         onLoad: "random",
         debug: [],
         language: "",

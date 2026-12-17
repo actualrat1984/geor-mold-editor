@@ -42,6 +42,7 @@ const SHELL_TEXT: [string, string | null, string | null][] = [
   ["#newMapButton", t("New Map"), t("Generate a new map based on options")],
   ["#importMoldButton", "Import mold", "Make a blank Ge'or mold from an image of a coastline"],
   ["#generateMoldButton", "Generate mold", "Make a blank Ge'or mold of a nation's region in the Ge'or atlas"],
+  ["#applyMoldButton", "Apply to worldmap", "Send this mold's changed borders and new nations to the Ge'or world map"],
   ["#exportButton", t("Export"), t("Select format to download image or export map data")],
   ["#saveButton", t("Save"), t("Save fully-functional map file")],
   ["#loadButton", t("Load"), t("Load fully-functional map (.map or .gz formats)")],

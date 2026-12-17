@@ -206,6 +206,17 @@ const lore = z.strictObject({
   calendar: z.strictObject({ year: z.number().int(), era: z.string(), eraShort: z.string() })
 });
 
+/** Ge'or: a mold's place on the atlas world map, and each cell's state when it opened, so changes can be applied back */
+const geor = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  frame: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  year: z.number(),
+  plane: z.string(),
+  origin: z.array(z.number().int()),
+  applied: z.array(z.string())
+});
+
 /** the map's scale, and the author's presentation of it. Units may be named by the user */
 const units = z.strictObject({
   distance: z.strictObject({ unit: z.string(), scale: positive }),
@@ -301,7 +312,8 @@ export const mapSchema = z.strictObject({
   nameBases,
   coastline: coastlineSettings,
   relief: z.strictObject({ rules: z.array(reliefRule) }),
-  viewOnly: z.boolean().optional()
+  viewOnly: z.boolean().optional(),
+  geor: geor.optional()
 });
 
 export const optionsSchema = z.strictObject({

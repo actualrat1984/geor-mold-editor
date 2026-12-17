@@ -10,12 +10,21 @@ export type Mold = {
   land: Uint8Array;
   kmPerPixel?: number; // the atlas knows its scale; an imported image does not
   latitude?: { north: number; span: number }; // degrees: the atlas knows where the region lies on Ge'or
+  /** From the atlas: where the mold lies on the world map, and who owns each pixel (index into `nations`, 0 none) */
+  world?: MoldWorld;
+  owners?: Uint16Array;
+  nations?: MoldNation[];
 };
+
+/** A region's place on the atlas planet sheet (8000 × 4000 units), for writing changes back */
+export type MoldWorld = { id: string; frame: [number, number, number, number]; year: number; plane: string };
+/** An atlas nation in a mold: `key` is the atlas Studio id (r-… regional, w-… world, s-… made earlier) */
+export type MoldNation = { key: string; name: string; fill: string };
 
 const DEFAULT_LATITUDE = { north: 63, span: 36 }; // an imported image: a temperate band around 45°N
 
 export const MOLD_TEMPLATE = "geor-mold";
-export const MOLD_POINTS_DENSITY = 8; // 50,000 cells: enough to keep a subcontinent's coastline recognisable
+export const MOLD_POINTS_DENSITY = 7; // 40,000 cells: a recognisable coastline that still edits smoothly
 const MAX_SIDE = 1400; // masks are analysed at most this large
 
 let active: Mold | null = null;
@@ -32,6 +41,13 @@ export const Molds = {
     const x = Math.min(mold.width - 1, Math.max(0, Math.floor(u * mold.width)));
     const y = Math.min(mold.height - 1, Math.max(0, Math.floor(v * mold.height)));
     return mold.land[y * mold.width + x] === 1;
+  },
+  /** The atlas nation at a relative position: an index into `nations` (1-based), 0 for none */
+  ownerAt(mold: Mold, u: number, v: number): number {
+    if (!mold.owners) return 0;
+    const x = Math.min(mold.width - 1, Math.max(0, Math.floor(u * mold.width)));
+    const y = Math.min(mold.height - 1, Math.max(0, Math.floor(v * mold.height)));
+    return mold.owners[y * mold.width + x];
   },
   /** FMG's map size and latitude sliders (percent) for the mold's band of latitude */
   geography(mold: Mold): { mapSize: number; latitude: number; longitude: number } {

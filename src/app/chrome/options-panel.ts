@@ -3,6 +3,7 @@
 import { showExportPane, showLoadPane, showSavePane } from "@/app/chrome/io-panes";
 import { regeneratePrompt } from "@/app/lifecycle";
 import { Controllers } from "@/controllers";
+import { applyToWorldmap } from "@/geor/mold-apply";
 import { openGenerateMold, openImportMold } from "@/geor/mold-dialog";
 import { ARROW_TIP_KEY } from "@/services/versioning";
 import { makeDraggable } from "@/ui/draggable";
@@ -571,6 +572,7 @@ function initialize(): void {
     if (id === "newMapButton") regeneratePrompt();
     else if (id === "importMoldButton") openImportMold();
     else if (id === "generateMoldButton") openGenerateMold();
+    else if (id === "applyMoldButton") applyToWorldmap();
     else if (id === "saveButton") showSavePane();
     else if (id === "exportButton") showExportPane();
     else if (id === "loadButton") void showLoadPane();
