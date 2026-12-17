@@ -26,6 +26,7 @@ let showMask = true;
 /** Generate the mold map: FMG's own New Map flow, with the mold as the heightmap */
 export function openMold(mold: Mold, ask = true): void {
   const start = () => {
+    Dialog.close("releaseNotes");
     Molds.set(mold);
     regenerateMap(Molds.mapSize(mold));
   };
