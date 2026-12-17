@@ -1,3 +1,4 @@
+import { sizeTitle } from "@/geor/titles";
 import type { LabelGroup, LabelType } from "@/model/annotations/labels-generator";
 import type { LabelData } from "@/renderers/labels/labels";
 import { Layers } from "@/renderers/layers";
@@ -97,11 +98,12 @@ function materializeLabel(label: LabelData, context: ViewportRenderContext): voi
   const textPaths = findElement(context.root, "textPaths");
   if (!group || !textPaths) return;
 
-  materialize(label, group, textPaths);
+  materialize(label, group, textPaths, context.bounds.scale);
 }
 
-function materialize(label: LabelData, group: Element, textPaths: Element): void {
+function materialize(label: LabelData, group: Element, textPaths: Element, zoom: number): void {
   const { text, path } = createLabelElements(label, group.ownerDocument);
+  sizeTitle(text, label, zoom);
   if (path) textPaths.appendChild(path);
   group.appendChild(text);
 }
@@ -134,7 +136,8 @@ function reconcileGroup(labels: Element, textPaths: Element, groupName: string, 
 
   for (const label of visibleLabels) {
     const isMaterialized = group.querySelector<SVGTextElement>(`#${label.id}`);
-    if (!isMaterialized) materialize(label, group, textPaths);
+    if (isMaterialized) sizeTitle(isMaterialized, label, context.bounds.scale);
+    else materialize(label, group, textPaths, context.bounds.scale);
   }
 }
 
@@ -159,8 +162,12 @@ function stateScreenPx(label: LabelData, group: LabelGroup | undefined, scale: n
 function isLabelVisible(bounds: ViewportRenderContext["bounds"], label: LabelData, group?: LabelGroup): boolean {
   if (label.hidden) return false;
   if (label.type === "state" && !options.app.labels.showAll) {
-    const px = stateScreenPx(label, group, bounds.scale || 1);
-    if (px < 5.5 || px > 90) return false;
+    if (label.moldArea !== undefined) {
+      if (bounds.scale < 8 && Math.sqrt(label.moldArea) * bounds.scale < 12) return false;
+    } else {
+      const px = stateScreenPx(label, group, bounds.scale || 1);
+      if (px < 5.5 || px > 90) return false;
+    }
   }
   const x = label.anchor[0] + (label.dx || 0);
   const y = label.anchor[1] + (label.dy || 0);

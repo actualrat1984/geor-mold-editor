@@ -300,6 +300,14 @@ export const mapSchema = z.strictObject({
     points: positive,
     sampling,
     jitter,
+    detail: z
+      .strictObject({
+        width: z.number().int().positive().max(8000),
+        height: z.number().int().positive().max(8000),
+        pixels: z.array(z.number().int()),
+        subpixels: z.array(z.number().int()).optional()
+      })
+      .optional(),
     landSubdivision: z.number().int().min(1).max(3).optional()
   }),
   geography,

@@ -7,6 +7,7 @@ import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
 import { DEFAULT_TRADE_ANIMATION } from "@/data/trade-animation-options";
 import { DEFAULT_THREE_D } from "@/data/view-3d-options";
+import { planDetail } from "@/geor/detail";
 import { MOLD_POINTS_DENSITY, Molds } from "@/geor/mold";
 import { Labels } from "@/model/annotations/labels-generator";
 import { DEFAULT_JITTER } from "@/model/graph/lattice";
@@ -329,6 +330,7 @@ class OptionsModel {
     const points = Molds.active ? Molds.points(Molds.active) : getPointsNumber(density); // Ge'or: molds pass the slider's range
     const landSubdivision = Molds.active ? Molds.landSubdivision(Molds.active) : undefined;
     map.graph = { width, height, points, sampling, jitter, ...(landSubdivision ? { landSubdivision } : {}) };
+    if (Molds.active) map.graph.detail = planDetail(Molds.active); // Ge'or: fine cells at source borders
     map.cultures.set = cultures.set;
     options.map = map;
     this.repairSets();

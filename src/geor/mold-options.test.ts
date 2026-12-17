@@ -14,7 +14,10 @@ describe("Ge'or mold record in a .map file", () => {
       origin: [0, 3, 3, 0, 7],
       applied: ["s-mold-grimmel-republic-abc-c7"]
     };
-    Options.applyLoaded(JSON.parse(JSON.stringify({ ...Options.getDefaultOptions().map, geor })));
+    const detail = { width: 4, height: 2, pixels: [-1, 2, 6], subpixels: [1] };
+    const map = Options.getDefaultOptions().map;
+    Options.applyLoaded(JSON.parse(JSON.stringify({ ...map, graph: { ...map.graph, detail }, geor })));
+    expect(options.map.graph.detail).toEqual(detail);
     expect(options.map.geor).toEqual(geor);
   });
 });

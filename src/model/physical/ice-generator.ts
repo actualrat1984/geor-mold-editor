@@ -1,5 +1,6 @@
 import Alea from "alea";
 import { min } from "d3";
+import { Molds } from "@/geor/mold";
 import { Grid } from "@/model/graph/grid-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { clipPoly } from "@/utils/common-utils";
@@ -55,6 +56,9 @@ class IceModule {
         });
       }
     }
+
+    // Ge'or: keep glaciers. Decorative icebergs can still be added by hand.
+    if (Molds.active || options.map.geor) return;
 
     // Generate icebergs on cold water
     for (const cellId of grid.cells.i) {

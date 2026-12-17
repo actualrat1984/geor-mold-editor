@@ -47,7 +47,7 @@ export const Molds = {
   },
   /** Grid cells for a mold: its own request within limits, or the default */
   points(mold: Mold): number {
-    return Math.round(Math.min(MAX_POINTS, Math.max(10_000, mold.points ?? MOLD_POINTS)));
+    return Math.round(Math.min(MAX_POINTS, Math.max(10_000, mold.points ?? (mold.owners ? 72_000 : MOLD_POINTS))));
   },
   /** Share of pixels in the mold that are land (0..1) */
   landShare(mold: Mold): number {
@@ -55,10 +55,9 @@ export const Molds = {
     for (let i = 0; i < mold.land.length; i++) land += mold.land[i] === 1 ? 1 : 0;
     return mold.land.length ? land / mold.land.length : 0;
   },
-  /** Land cells per grid cell side: every land grid cell becomes side × side packed cells (4 for a region, 9 for the
-   * planet), so borders and small nations can be finer than the grid; the land is where the borders are */
+  /** Atlas maps reserve part of the land budget for the detailed ownership grid. */
   landSubdivision(mold: Mold): number | undefined {
-    return (mold.points ?? 0) > 250_000 ? 3 : 2;
+    return !mold.owners && (mold.points ?? 0) > 250_000 ? 3 : 2;
   },
   /** The atlas nation at a relative position: an index into `nations` (1-based), 0 for none */
   ownerAt(mold: Mold, u: number, v: number): number {

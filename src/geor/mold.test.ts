@@ -6,6 +6,7 @@ import { Options } from "@/model/options/options-model";
 import { States } from "@/model/political/states-generator";
 import { declutterLabels } from "@/renderers/labels/declutter";
 import { fitStateLabel } from "@/renderers/labels/fit-state-label";
+import { planDetail } from "./detail";
 import { cleanMask, DEFAULT_MASK_SETTINGS, type Mold, Molds, maskFromImage } from "./mold";
 import { nestRings } from "./mold-apply";
 import { initMoldPolitics } from "./mold-politics";
@@ -99,6 +100,50 @@ describe("Ge'or molds", () => {
       expect(pack.cultures[0].type).toBe("Generic");
     } finally {
       globalThis.pack = prevPack;
+    }
+  });
+
+  it("preserves a one-pixel island, adjacent water and fine cells after reconstruction", () => {
+    const owners = new Uint16Array(10000);
+    owners[5050] = 1;
+    const detail = planDetail({
+      width: 100,
+      height: 100,
+      name: "island",
+      source: "atlas",
+      owners,
+      land: Uint8Array.from(owners),
+      nations: [{ key: "s-a", name: "A", fill: "#abcdff" }]
+    });
+    expect(detail?.pixels).toEqual([-4951, -5050, 5051, -5052, -5151]);
+    expect(detail?.subpixels).toEqual([5050]);
+    const previous = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph = {
+        width: 100,
+        height: 100,
+        points: 400,
+        sampling: "square",
+        jitter: 0.9,
+        detail,
+        landSubdivision: 2
+      };
+      globalThis.grid = Grid.generate("island", options.map.graph);
+      grid.cells.h.fill(10);
+      grid.cells.t = new Int8Array(grid.points.length).fill(-1);
+      grid.cells.f = new Uint16Array(grid.points.length).fill(1);
+      globalThis.pack = {} as typeof pack;
+      Pack.generate();
+      const before = pack.cells.p;
+      expect(pack.cells.h.filter(h => h >= 20)).toHaveLength(9);
+      expect(pack.cells.h[Pack.findCell(50.5, 50.5)!]).toBe(20);
+      expect(pack.cells.h[Pack.findCell(49.5, 50.5)!]).toBeLessThan(20);
+      options.map.graph = JSON.parse(JSON.stringify(options.map.graph));
+      Pack.generate();
+      expect(pack.cells.p).toEqual(before);
+    } finally {
+      Object.assign(globalThis, previous);
     }
   });
 

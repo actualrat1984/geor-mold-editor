@@ -1,4 +1,5 @@
 import { type D3ZoomEvent, interpolateZoom, select, type ZoomView, zoom, zoomIdentity, zoomTransform } from "d3";
+import { endPreview, previewTerrain } from "@/geor/gesture";
 import { MapGLLayers } from "@/geor/gl/map-gl";
 import { applyBorderSizes } from "@/renderers/border-sizes";
 import { Layers } from "@/renderers/layers";
@@ -17,6 +18,7 @@ export function applyZoomBehavior(): void {
 }
 
 let frameId: number | null = null;
+let previewTimer: number | undefined;
 let pendingScaleChange = false;
 let pendingPositionChange = false;
 let isViewChanged = false;
@@ -35,6 +37,7 @@ function onZoom(event: D3ZoomEvent<SVGSVGElement, unknown>): void {
   const isPositionChanged = viewport.x !== x || viewport.y !== y;
   if (!isScaleChanged && !isPositionChanged) return;
   isViewChanged = true;
+  window.clearTimeout(previewTimer);
 
   setViewportTransform(k, x, y);
 
@@ -60,6 +63,7 @@ function handleZoomPerFrame(): void {
     "transform",
     `translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`
   );
+  if (!MapGLLayers.active && isViewChanged) previewTerrain(); // Ge'or: fast SVG fallback while moving
   MapGLLayers.drawNow(); // Ge'or: the GPU ground follows the camera in the same frame
   updateFeatureMaskBounds();
 
@@ -77,7 +81,7 @@ function handleZoomPerFrame(): void {
 }
 
 /** Rewrite map content once zoom gesture settles */
-function handleZoomEnd(): void {
+function handleZoomEnd(event: D3ZoomEvent<SVGSVGElement, unknown>): void {
   if (!isViewChanged) return;
   isViewChanged = false;
 
@@ -87,6 +91,14 @@ function handleZoomEnd(): void {
     handleZoomPerFrame();
   }
 
+  // Ge'or: wheel events can arrive just after d3 ends a gesture on slower CPUs.
+  if (event.sourceEvent?.type === "wheel" && !MapGLLayers.active && options.map?.geor) {
+    previewTimer = window.setTimeout(finishCamera, 180);
+  } else finishCamera();
+}
+
+function finishCamera(): void {
+  endPreview();
   invokeActiveZooming();
 }
 

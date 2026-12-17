@@ -89,7 +89,7 @@ class CoastlineGenerator {
       return [];
     }
 
-    const simplifiedPoints = simplify(points, SIMPLIFICATION_TOLERANCE);
+    const simplifiedPoints = simplify(points, options.map.graph.detail ? 0.04 : SIMPLIFICATION_TOLERANCE);
     return clipPoly(simplifiedPoints, options.map.graph.width, options.map.graph.height, 1);
   }
 
@@ -114,7 +114,7 @@ class CoastlineGenerator {
   /** Closed SVG path of the feature outline, fractalized as configured */
   getFeaturePath(feature: Feature): string {
     const outline = this.getFeatureOutline(feature);
-    if (!outline.length) return "";
+    if (outline.length < 3) return "";
     return `${round(this.buildPath(this.getFeatureShape(feature, outline)))}Z`;
   }
 

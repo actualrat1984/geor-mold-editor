@@ -1,5 +1,7 @@
 // The packed graph: a second Voronoi diagram built from the grid points that actually matter for the map
+
 import { polygonArea, type Quadtree, quadtree } from "d3";
+import { refineLand } from "@/geor/detail";
 import type { Point } from "@/types/global";
 import type { PackedGraph } from "@/types/packed-graph";
 import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
@@ -14,7 +16,7 @@ class PackModule {
   private readonly quadtreeCache = new WeakMap<object, Quadtree<[number, number, number]>>();
 
   /** deep ocean points dropped and coastal cells split so packed graph has a higher resolution where needed */
-  generate(): void {
+  generate(legacyEdges = false): void {
     const { cells: gridCells, points, features, spacing, sampling, boundary } = grid;
     const newCells: { p: Point[]; g: number[]; h: number[] } = { p: [], g: [], h: [] };
     // coastal pairs further apart get a point between; the more regular the lattice, the fewer pairs qualify
@@ -56,6 +58,22 @@ class PackModule {
       if (type === -2 && (i % 4 === 0 || features[gridCells.f[i]].type === "lake")) continue; // exclude non-coastal lake points
 
       const [x, y] = points[i];
+      // Ge'or: the first 14.0 build stored edge midpoints in a different cell order.
+      if (legacyEdges && height >= SEA_LEVEL) {
+        addNewPoint(i, x, y, height);
+        if (!gridCells.b[i])
+          for (const e of gridCells.c[i]) {
+            if (i > e || gridCells.h[e] < SEA_LEVEL) continue;
+            if ((y - points[e][1]) ** 2 + (x - points[e][0]) ** 2 < (spacing * 0.45) ** 2) continue;
+            addNewPoint(
+              i,
+              rn((x + points[e][0]) / 2, 2),
+              rn((y + points[e][1]) / 2, 2),
+              Math.round((height + gridCells.h[e]) / 2)
+            );
+          }
+        continue;
+      }
       if (splitLand && height >= SEA_LEVEL) {
         const step = spacing / side;
         for (let a = 0; a < side; a++) {
@@ -89,13 +107,21 @@ class PackModule {
       }
     }
 
+    // Ge'or: replay the saved fine grid before triangulation.
+    const detail = options.map.graph.detail;
+    const expected = options.map.geor?.origin.length;
+    if (!detail && expected && side === 2 && !legacyEdges && newCells.p.length !== expected) {
+      this.generate(true);
+      return;
+    }
+    if (detail) refineLand(detail, newCells);
     const { cells, vertices } = calculateVoronoi(newCells.p, boundary);
     pack.vertices = vertices as PackedGraph["vertices"];
     pack.cells = cells as unknown as PackedGraph["cells"];
     pack.cells.p = newCells.p;
     pack.cells.g = Uint32Array.from(newCells.g) as unknown as number[]; // parent grid cell of every packed cell
     pack.cells.h = Uint8Array.from(newCells.h);
-    pack.cells.area = new Uint16Array(cells.i.length).map((_, cellId) =>
+    pack.cells.area = (detail ? new Float32Array(cells.i.length) : new Uint16Array(cells.i.length)).map((_, cellId) =>
       Math.min(Math.abs(polygonArea(this.getPolygon(cellId))), TYPED_ARRAY_MAX.UINT16)
     );
   }

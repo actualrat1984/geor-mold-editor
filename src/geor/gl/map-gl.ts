@@ -11,6 +11,7 @@ import { getReliefShapes } from "@/renderers/draw-relief-icons";
 import { Layers } from "@/renderers/layers";
 import { viewport } from "@/renderers/viewport/viewport";
 import { log } from "@/utils/logger";
+import { groupCells, visibleRanges, type Zone } from "./zones";
 
 const MAP_CLASS = "geor-gl";
 const TEX_WIDTH = 2048;
@@ -131,7 +132,7 @@ class MapGL {
   private cachedStyle: CachedStyle | null = null;
   private cellVao: WebGLVertexArrayObject | null = null;
   private cellBuffer: WebGLBuffer | null = null;
-  private cellVertices = 0;
+  private zones: Zone[] = [];
   private reliefVao: WebGLVertexArrayObject | null = null;
   private reliefBuffer: WebGLBuffer | null = null;
   private reliefCount = 0;
@@ -151,7 +152,7 @@ class MapGL {
   private dataDirty = true;
   private frame = 0;
   failed = false;
-  stats = { frames: 0, uploads: 0, lastFrameMs: 0 }; // read by tests and the console (globalThis.georMapGL)
+  stats = { vertices: 0, totalVertices: 0, frames: 0, uploads: 0, lastFrameMs: 0 }; // read by tests and the console (globalThis.georMapGL)
 
   get active(): boolean {
     return !!this.gl && !this.failed;
@@ -290,11 +291,14 @@ class MapGL {
   private buildGeometry(): void {
     const gl = this.gl!;
     const { cells, vertices } = pack;
-    let floats = 0;
-    for (const i of cells.i) floats += Math.max(0, cells.v[i].length - 2) * 9;
-    const data = new Float32Array(floats);
-    let at = 0;
+    const { width, height } = options.map.graph;
+    const { zones, ids, total } = groupCells(cells.p, cells.v, vertices.p, width, height);
+    this.zones = zones;
+    this.stats.totalVertices = total;
+    const data = new Float32Array(total * 3);
+    const offsets = zones.map(z => z.first * 3);
     for (const i of cells.i) {
+      let at = offsets[ids[i]];
       const ring = cells.v[i];
       const [ax, ay] = vertices.p[ring[0]];
       for (let k = 1; k < ring.length - 1; k++) {
@@ -310,8 +314,8 @@ class MapGL {
         data[at++] = cy;
         data[at++] = i;
       }
+      offsets[ids[i]] = at;
     }
-    this.cellVertices = at / 3;
     this.cellVao ??= gl.createVertexArray();
     this.cellBuffer ??= gl.createBuffer();
     gl.bindVertexArray(this.cellVao);
@@ -493,6 +497,8 @@ class MapGL {
       if (this.dataDirty) this.uploadData();
       if (Layers.isOn("relief")) void this.buildRelief();
 
+      const ranges = visibleRanges(this.zones, viewport, cssW, cssH);
+      this.stats.vertices = ranges.reduce((n, z) => n + z.count, 0);
       const style = this.getStyle(ratio);
       const { oceanBase, land } = style;
       gl.viewport(0, 0, width, height);
@@ -520,7 +526,7 @@ class MapGL {
         gl.bindTexture(gl.TEXTURE_2D, mode === 1 ? this.textures.biomes : this.textures.states);
         gl.uniform1i(cl.uPalette, 1);
         gl.bindVertexArray(this.cellVao);
-        gl.drawArrays(gl.TRIANGLES, 0, this.cellVertices);
+        for (const { first, count } of ranges) gl.drawArrays(gl.TRIANGLES, first, count);
         gl.bindVertexArray(null);
       };
 

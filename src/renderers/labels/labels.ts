@@ -14,6 +14,7 @@ export interface LabelData {
   pathPoints?: Point[]; // set only when non-empty
   startOffset?: number;
   fontSize?: number;
+  moldArea?: number; // Ge'or: automatic titles only
   letterSpacing?: number;
   dx?: number;
   dy?: number;

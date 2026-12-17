@@ -1,6 +1,7 @@
 // Ge'or: names never overlap. After the labels on screen are placed, the more important of two overlapping names
 // stays and the other is hidden until zooming gives it room. With screen-sized labels, zooming in reveals more names.
 
+import { titlePixels } from "@/geor/titles";
 import { viewport, zoomFontSize } from "@/renderers/viewport/viewport";
 import { estimateTextWidth } from "./fit-state-label";
 import type { LabelData } from "./labels";
@@ -43,12 +44,18 @@ const overlaps = (a: BoxRect, b: BoxRect) =>
 function estimateLabelBox(data: LabelData, scale: number, vx: number, vy: number, groupScale: number): BoxRect {
   const groupAttrs = (styles?.labels?.groups?.[data.group]?.attrs ?? {}) as Record<string, unknown>;
   const basePx = Number.parseFloat(String(groupAttrs["font-size"] ?? "")) || 16;
-  const pxHeight = basePx * groupScale * ((data.fontSize ?? 100) / 100) * scale;
+  const pxHeight =
+    data.moldArea !== undefined
+      ? titlePixels(data, scale)
+      : basePx * groupScale * ((data.fontSize ?? 100) / 100) * scale;
   const lines = (data.text || "").split("|");
   const maxWidthUnits = Math.max(...lines.map(estimateTextWidth), 1);
   const spacing = data.letterSpacing ?? (Number(groupAttrs["letter-spacing"]) || 0);
   const maxChars = Math.max(...lines.map(l => l.length), 1);
-  const width = maxWidthUnits * pxHeight + Math.max(0, maxChars - 1) * spacing * groupScale * scale;
+  const width =
+    data.moldArea !== undefined
+      ? maxWidthUnits * pxHeight * 1.15 + 4
+      : maxWidthUnits * pxHeight + Math.max(0, maxChars - 1) * spacing * groupScale * scale;
   const height = lines.length * pxHeight * 1.1;
 
   let cx = data.anchor[0];
@@ -83,7 +90,10 @@ export function declutterLabels(container: Element, scene?: LabelSceneLookup): v
       box = text.getBoundingClientRect();
     }
     if (box.width > 0 && box.height > 0 && box.right >= 0 && box.left <= vw && box.bottom >= 0 && box.top <= vh) {
-      items.push({ text, box, rank: rank(text) });
+      // Ge'or: at close zoom the title under the camera has priority.
+      const distance = Math.hypot(box.left + box.width / 2 - vw / 2, box.top + box.height / 2 - vh / 2);
+      const priority = data?.moldArea !== undefined && scale >= 8 && distance < 65 ? -1 + distance / 100 : rank(text);
+      items.push({ text, box, rank: priority });
     } else if (text.style.visibility === "hidden") {
       text.style.removeProperty("visibility");
     }
@@ -95,8 +105,9 @@ export function declutterLabels(container: Element, scene?: LabelSceneLookup): v
   const grid = new Map<string, BoxRect[]>();
   const keys = (box: BoxRect) => {
     const out: string[] = [];
-    for (let x = Math.floor(box.left / CELL); x <= Math.floor(box.right / CELL); x++)
-      for (let y = Math.floor(box.top / CELL); y <= Math.floor(box.bottom / CELL); y++) out.push(`${x},${y}`);
+    for (let x = Math.floor((box.left - PADDING) / CELL); x <= Math.floor(box.right / CELL); x++)
+      for (let y = Math.floor((box.top - PADDING) / CELL); y <= Math.floor(box.bottom / CELL); y++)
+        out.push(`${x},${y}`);
     return out;
   };
   for (const { text, box } of items) {

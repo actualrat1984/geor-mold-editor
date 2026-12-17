@@ -24,6 +24,7 @@ export interface ReliefShape extends Box {
   size: number;
 }
 
+let shapes: ReliefShape[] = [];
 const scene = new Scene<ReliefShape>(); // an erased layer has no scene, an empty one still draws
 const layer = ViewportLayers.register({ id: "relief", render: reconcileRelief });
 const rendered = new WeakMap<Element, ReliefShape>();
@@ -35,7 +36,8 @@ export const getReliefIconSets = (): IconSetId[] =>
 
 export async function drawRelief(): Promise<void> {
   if (!pack.relief?.length) Relief.generate();
-  scene.replace(buildShapes()); // drawn from now: an export meanwhile takes the relief and loads its icons
+  shapes = buildShapes();
+  scene.replace(shapes); // drawn from now: an export meanwhile takes the relief and loads its icons
   const sets = getReliefIconSets();
   if (!Icons.areSettled(sets)) await Icons.loadAll(sets); // settled icons draw at once, within the caller's log group
 
@@ -53,12 +55,13 @@ export const redrawRelief = (): void => {
 };
 
 /** Ge'or: the icons as drawn, for the bitmap painter in geor/gl/map-gl.ts */
-export const getReliefShapes = (): readonly ReliefShape[] => (scene.valid ? [...scene.values()] : []);
+export const getReliefShapes = (): readonly ReliefShape[] => shapes;
 
 /** the icon a rendered `<use>` stands for: `data-id` is its index in `pack.relief` as of the last draw */
 export const getReliefIcon = (dataId: string): ReliefIcon | undefined => pack.relief?.[Number(dataId)];
 
 export function removeRelief(layer: Layer): void {
+  shapes = [];
   scene.invalidate();
   layer.getEl().replaceChildren();
 }

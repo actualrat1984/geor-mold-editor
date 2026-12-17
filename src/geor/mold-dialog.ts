@@ -28,7 +28,10 @@ export function openMold(mold: Mold, ask = true): void {
   const start = () => {
     Dialog.close("releaseNotes");
     Molds.set(mold);
-    regenerateMap(Molds.mapSize(mold));
+    const size = Molds.mapSize(mold);
+    // Reopening a region should keep the same terrain and cell centres.
+    const seed = mold.world ? `geor-${mold.world.frame.join("-")}` : undefined;
+    regenerateMap({ ...size, seed });
   };
   if (!ask) {
     start();
@@ -208,12 +211,20 @@ export function listenToAtlas(): void {
     const size = width * height;
     if (!(width > 0 && height > 0) || land.length !== size || (owners && owners.length !== size))
       return toast("The atlas sent an unreadable mold", "error");
-    const mold: Mold = { name, source: "atlas", width, height, land: Uint8Array.from(land), kmPerPixel, latitude };
+    const mold: Mold = {
+      name,
+      source: "atlas",
+      width,
+      height,
+      land: land instanceof Uint8Array ? land : Uint8Array.from(land),
+      kmPerPixel,
+      latitude
+    };
     if (world) mold.world = world;
     const points = Number(data.mold.points);
     if (Number.isFinite(points) && points > 0) mold.points = points;
     if (owners && Array.isArray(nations)) {
-      mold.owners = Uint16Array.from(owners);
+      mold.owners = owners instanceof Uint16Array ? owners : Uint16Array.from(owners);
       mold.nations = nations.map(n => ({
         key: String(n.key),
         name: String(n.name).slice(0, 180),
