@@ -21,6 +21,8 @@ class PackModule {
     const splitDistance =
       Lattice.getSteps(sampling, spacing).neighborDistance * (1 + (DEFAULT_JITTER - options.map.graph.jitter));
     const splitDistance2 = splitDistance ** 2;
+    const splitLand = (options.map.graph.landSubdivision ?? 1) > 1;
+    const minLandSplit2 = (spacing * 0.45) ** 2;
 
     const addNewPoint = (gridCellId: number, x: number, y: number, height: number) => {
       newCells.p.push([x, y]);
@@ -39,7 +41,7 @@ class PackModule {
       addNewPoint(i, x, y, height);
 
       // add additional points for cells along coast
-      if (type === 1 || type === -1) {
+      if (type === -1 || (!splitLand && type === 1)) {
         if (gridCells.b[i]) continue; // not for near-border cells
 
         for (const e of gridCells.c[i]) {
@@ -49,6 +51,17 @@ class PackModule {
           const dist2 = (y - points[e][1]) ** 2 + (x - points[e][0]) ** 2;
           if (dist2 < splitDistance2) continue; // too close to each other
           addNewPoint(i, rn((x + points[e][0]) / 2, 1), rn((y + points[e][1]) / 2, 1), height);
+        }
+      }
+
+      // Ge'or: denser land for ocean-heavy molds — split land-to-land edges deterministically
+      if (splitLand && height >= SEA_LEVEL && !gridCells.b[i]) {
+        for (const e of gridCells.c[i]) {
+          if (i > e || gridCells.h[e] < SEA_LEVEL) continue;
+          const dist2 = (y - points[e][1]) ** 2 + (x - points[e][0]) ** 2;
+          if (dist2 < minLandSplit2) continue;
+          const midH = Math.max(SEA_LEVEL, Math.round((height + gridCells.h[e]) / 2));
+          addNewPoint(i, rn((x + points[e][0]) / 2, 2), rn((y + points[e][1]) / 2, 2), midH);
         }
       }
     }

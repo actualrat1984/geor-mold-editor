@@ -53,6 +53,7 @@ export class LayersRegistry<Id extends string = string> {
   private active = new Set<Id>();
   private listeners = new Set<() => void>();
   private readonly defaultOrder: Id[]; // the registration order
+  private deferredSvg = new Map<string, Layer>();
 
   constructor(private layers: Layer<Id>[]) {
     for (const layer of layers) if (layer.params.permanent) this.active.add(layer.id);
@@ -261,11 +262,33 @@ export class LayersRegistry<Id extends string = string> {
     element.style.display = visible ? "" : "none";
     if (!element.getAttribute("style")) element.removeAttribute("style");
   }
+
+  /** Ge'or: remember a GL-backed layer whose SVG paths were skipped until export or GL fallback */
+  deferSvg(layer: Layer): void {
+    this.deferredSvg.set(layer.id, layer);
+  }
+
+  /** Ge'or: materialize all deferred SVG layers (before SVG/PNG export or on WebGL2 fallback) */
+  flushDeferredSvg(): void {
+    if (!this.deferredSvg.size) return;
+    const layers = [...this.deferredSvg.values()];
+    this.deferredSvg.clear();
+    for (const layer of layers) layer.params.draw?.(layer);
+  }
+
+  clearDeferredSvg(): void {
+    this.deferredSvg.clear();
+  }
 }
 
-/** Ge'or: draw the SVG as before (hidden while the GPU draws the layer), then let the GPU layer read the new data */
+/** Ge'or: defer SVG path building while WebGL2 paints the ground; relief still builds its scene for instancing */
 function withGL(layer: Layer, draw: (layer: Layer) => unknown): void {
-  draw(layer);
+  MapGLLayers.init();
+  if (MapGLLayers.active && layer.id !== "relief") {
+    Layers.deferSvg(layer);
+  } else {
+    draw(layer);
+  }
   MapGLLayers.drawn();
 }
 

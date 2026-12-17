@@ -325,7 +325,8 @@ class OptionsModel {
     // and the requests it consumes
     const { width, height, density, sampling, jitter } = graph;
     const points = Molds.active ? Molds.points(Molds.active) : getPointsNumber(density); // Ge'or: molds pass the slider's range
-    map.graph = { width, height, points, sampling, jitter };
+    const landSubdivision = Molds.active ? Molds.landSubdivision(Molds.active) : undefined;
+    map.graph = { width, height, points, sampling, jitter, ...(landSubdivision ? { landSubdivision } : {}) };
     map.cultures.set = cultures.set;
     options.map = map;
     this.repairSets();

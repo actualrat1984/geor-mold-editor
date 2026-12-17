@@ -294,7 +294,14 @@ const battle = z.strictObject({
 
 export const mapSchema = z.strictObject({
   seed: z.string(),
-  graph: z.strictObject({ width: positive, height: positive, points: positive, sampling, jitter }),
+  graph: z.strictObject({
+    width: positive,
+    height: positive,
+    points: positive,
+    sampling,
+    jitter,
+    landSubdivision: z.number().int().min(1).max(3).optional()
+  }),
   geography,
   climate,
   cultures: z.strictObject({ set: cultureSetId }),

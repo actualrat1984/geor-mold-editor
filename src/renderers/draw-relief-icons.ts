@@ -84,6 +84,7 @@ function buildShapes(): ReliefShape[] {
 
 /** Keep the icons still in view, add the ones coming into it; the paint order stays the data order */
 function reconcileRelief({ root, bounds }: ViewportRenderContext): void {
+  if (root === document && MapGLLayers.active) return; // Ge'or: WebGL2 draws relief instances directly from scene
   const terrain = Layers.get("relief").find(root);
   if (!terrain) return;
   if (!scene.valid || !Layers.isOn("relief")) return void terrain.replaceChildren();

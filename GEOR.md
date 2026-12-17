@@ -55,6 +55,7 @@ These apply to every map the editor opens, not only molds:
 - Borders keep their width and dash pattern on screen at every zoom; the Style editor sets them as seen at zoom 1
   (`src/renderers/border-sizes.ts`).
 - The map zooms to 60 (it was 20). A browser still on the old maximum of 20 moves to 60.
+- Scale Engine (dense & mold maps): land-to-land Voronoi edges subdivide deterministically (`landSubdivision`, ~283k pack cells on a 300k whole-world mold), heavy SVG ground layers (`biomes`, `states`, `borders`, `relief`) defer while `MapGLLayers.active` and flush before SVG export, paint overlays batch into per-color `<path>` elements above 250 cells, and `States.setCellsBatch()` + `redrawStateLabels()` update only affected states (~106 ms carve on 283k cells). Dense state labels shrink down to 16 map px inside their borders (`fit-state-label.ts`) using greedy Voronoi raycasts (`label-raycast.ts`), cull off-size screen labels (`5.5..90` px), and declutter analytically via `estimateLabelBox` without DOM reflows.
 
 In molds the placeholder capitals carry the tag `geor.placeholder`: they draw no icon and no name.
 

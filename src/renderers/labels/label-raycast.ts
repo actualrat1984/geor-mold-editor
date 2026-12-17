@@ -23,6 +23,8 @@ interface RaycastParams {
   dy: number;
   maxLakeSize: number;
   offset: number;
+  step?: number;
+  maxLength?: number;
 }
 
 // increase step to 15 or 30 to make it faster and more horizontal
@@ -34,11 +36,45 @@ const LENGTH_START = 5;
 const LENGTH_STEP = 5;
 const LENGTH_MAX = 300;
 
+/** Greedy Voronoi neighbor walk from `hint`; falls back to quadtree only when far */
+function findCellNear(x: number, y: number, hint: number): number {
+  const { p: points, c } = pack.cells;
+  if (!c || hint < 0 || hint >= points.length) return Pack.findCell(x, y) ?? -1;
+  let cur = hint;
+  let bestD = (points[cur][0] - x) ** 2 + (points[cur][1] - y) ** 2;
+  for (let hops = 0; hops < 16; hops++) {
+    const neibs = c[cur];
+    let next = -1;
+    for (let i = 0; i < neibs.length; i++) {
+      const nb = neibs[i];
+      const d = (points[nb][0] - x) ** 2 + (points[nb][1] - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        next = nb;
+      }
+    }
+    if (next === -1) return cur;
+    cur = next;
+  }
+  return Pack.findCell(x, y) ?? cur;
+}
+
 /**
  * Cast a ray from a point in a given direction until it exits a state.
  * Checks both the ray point and offset points perpendicular to it.
  */
-export function raycast({ regionId, regionIds, x0, y0, dx, dy, maxLakeSize, offset }: RaycastParams): {
+export function raycast({
+  regionId,
+  regionIds,
+  x0,
+  y0,
+  dx,
+  dy,
+  maxLakeSize,
+  offset,
+  step = LENGTH_STEP,
+  maxLength = LENGTH_MAX
+}: RaycastParams): {
   length: number;
   x: number;
   y: number;
@@ -46,29 +82,39 @@ export function raycast({ regionId, regionIds, x0, y0, dx, dy, maxLakeSize, offs
   const { cells, features } = pack;
   const { width, height } = options.map.graph;
   let ray = { length: 0, x: x0, y: y0 };
+  const start = Math.min(LENGTH_START, step);
+  let hint0 = Pack.findCell(x0, y0) ?? -1;
+  let hint1 = hint0;
+  let hint2 = hint0;
 
-  for (let length = LENGTH_START; length < LENGTH_MAX; length += LENGTH_STEP) {
+  for (let length = start; length < maxLength; length += step) {
     const [x, y] = [x0 + length * dx, y0 + length * dy];
     // offset points are perpendicular to the ray
-    const offset1: [number, number] = [x + -dy * offset, y + dx * offset];
-    const offset2: [number, number] = [x + dy * offset, y + -dx * offset];
+    const o1x = x + -dy * offset;
+    const o1y = y + dx * offset;
+    const o2x = x + dy * offset;
+    const o2y = y + -dx * offset;
 
-    const inState =
-      isInsideRegion(x, y, regionId) && isInsideRegion(...offset1, regionId) && isInsideRegion(...offset2, regionId);
-    if (!inState) break;
+    hint0 = isInsideRegion(x, y, hint0);
+    if (hint0 < 0) break;
+    hint1 = isInsideRegion(o1x, o1y, hint1);
+    if (hint1 < 0) break;
+    hint2 = isInsideRegion(o2x, o2y, hint2);
+    if (hint2 < 0) break;
     ray = { length, x, y };
   }
 
   return ray;
 
-  function isInsideRegion(x: number, y: number, regionId: number): boolean {
-    if (x < 0 || x > width || y < 0 || y > height) return false;
-    const cellId = Pack.findCell(x, y) as number;
+  function isInsideRegion(x: number, y: number, hint: number): number {
+    if (x < 0 || x > width || y < 0 || y > height) return -1;
+    const cellId = findCellNear(x, y, hint);
+    if (cellId < 0) return -1;
 
     const feature = features[cells.f[cellId]];
-    if (feature.type === "lake") return isInnerLake(feature) || isSmallLake(feature);
+    if (feature.type === "lake") return isInnerLake(feature) || isSmallLake(feature) ? cellId : -1;
 
-    return regionIds[cellId] === regionId;
+    return regionIds[cellId] === regionId ? cellId : -1;
   }
 
   function isInnerLake(feature: { shoreline: number[] }): boolean {

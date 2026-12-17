@@ -6,6 +6,7 @@ import { getGroupStyle } from "./label-groups";
 import { ANGLES, findBestRayPair, type Ray, raycast } from "./label-raycast";
 
 const MIN_FONT_SIZE = 40;
+const DENSE_MIN_FONT_SIZE = 16; // Ge'or: dense/mold maps shrink small territories' labels inside their borders
 const MAX_FONT_SIZE = 160;
 const MIN_FULL_NAME_SIZE = 70;
 const PATH_USAGE = 0.9;
@@ -21,11 +22,17 @@ export function fitStateLabel(state: State, group: string): { pathPoints: Point[
   const cellsNumber = state.cells;
   if (!cellsNumber) return { pathPoints: [], text: mode === "short" ? state.name : fullName, fontSize: 100 };
 
+  const isDense = Boolean(options.map.geor) || pack.states.length > 40;
+  const minFontSize = isDense ? DENSE_MIN_FONT_SIZE : MIN_FONT_SIZE;
+  const approxR = Math.sqrt((state.area || cellsNumber) / Math.PI);
+  const rayStep = isDense ? minmax(rn(approxR * 0.25, 1), 1.5, 5) : undefined;
+  const rayMax = isDense ? minmax(Math.ceil(approxR * 3.5), 25, 300) : undefined;
+
   const groupStyle = getGroupStyle({ name: group, type: "state" });
   const baseFontSize = Number.parseFloat(groupStyle.attrs["font-size"]) || 22;
   const letterSpacing = groupStyle.attrs["letter-spacing"] || 0;
   const displayed = applyTextTransform(groupStyle.attrs.style); // uppercase runs wider than the stored name
-  const basePath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, 0);
+  const basePath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, 0, rayStep, rayMax);
 
   const fitLines = (lines: string[], fixedFontSize?: number) => {
     const textWidth = Math.max(...lines.map(line => estimateTextWidth(displayed(line))), 1) * baseFontSize;
@@ -34,19 +41,20 @@ export function fitStateLabel(state: State, group: string): { pathPoints: Point[
       return ((pathLength * PATH_USAGE - spacingWidth) / textWidth) * 100;
     };
 
-    const initialFontSize = fixedFontSize ?? minmax(getFontSize(basePath.length), MIN_FONT_SIZE, MAX_FONT_SIZE);
+    const initialFontSize = fixedFontSize ?? minmax(getFontSize(basePath.length), minFontSize, MAX_FONT_SIZE);
     const offset = baseFontSize * (initialFontSize / 100) * lines.length * LINE_HALF_HEIGHT;
-    let fittedPath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, offset);
+    let fittedPath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, offset, rayStep, rayMax);
 
-    if (!fittedPath.length && initialFontSize > MIN_FONT_SIZE) {
-      const minOffset = baseFontSize * (MIN_FONT_SIZE / 100) * lines.length * LINE_HALF_HEIGHT;
-      fittedPath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, minOffset);
+    if (!fittedPath.length && initialFontSize > minFontSize) {
+      const minOffset = baseFontSize * (minFontSize / 100) * lines.length * LINE_HALF_HEIGHT;
+      fittedPath = getRegionLabelPath(state.i, pack.cells.state, pole, cellsNumber, minOffset, rayStep, rayMax);
     }
     if (!fittedPath.length) fittedPath = basePath;
 
     const fitFontSize = fixedFontSize ?? getFontSize(fittedPath.length);
-    const fontSize = fixedFontSize ?? minmax(rn(fitFontSize), MIN_FONT_SIZE, MAX_FONT_SIZE);
-    const requiredPathLength = ((textWidth * (fontSize / 100) + spacingWidth) / PATH_USAGE) * PATH_EXTENSION;
+    const fontSize = fixedFontSize ?? minmax(rn(fitFontSize), minFontSize, MAX_FONT_SIZE);
+    const rawRequired = ((textWidth * (fontSize / 100) + spacingWidth) / PATH_USAGE) * PATH_EXTENSION;
+    const requiredPathLength = isDense ? Math.min(rawRequired, Math.max(fittedPath.length * 1.35, 12)) : rawRequired;
     const pathPoints =
       fontSize < 100 ? extendPathShoulders(fittedPath.pathPoints, requiredPathLength) : fittedPath.pathPoints;
 
@@ -65,9 +73,16 @@ export function fitStateLabel(state: State, group: string): { pathPoints: Point[
     selected = fitLines([state.name]);
   } else {
     const oneLine = fitLines([fullName]);
-    const splitLines = splitName(fullName);
-    const twoLine = splitLines.length === 2 ? fitLines(splitLines) : oneLine;
-    const fullLabel = oneLine.fitFontSize >= twoLine.fitFontSize * ONE_LINE_GAIN ? oneLine : twoLine;
+    const split2 = splitName(fullName);
+    const twoLine = split2.length === 2 ? fitLines(split2) : oneLine;
+    let fullLabel = oneLine.fitFontSize >= twoLine.fitFontSize * ONE_LINE_GAIN ? oneLine : twoLine;
+    if (isDense) {
+      const split3 = splitName(fullName, 3);
+      if (split3.length === 3) {
+        const threeLine = fitLines(split3);
+        if (threeLine.fitFontSize > fullLabel.fitFontSize * 1.15) fullLabel = threeLine;
+      }
+    }
 
     if (mode === "full" || fullLabel.fitFontSize >= MIN_FULL_NAME_SIZE || state.name === fullName) {
       selected = fullLabel;
@@ -80,9 +95,21 @@ export function fitStateLabel(state: State, group: string): { pathPoints: Point[
   return { pathPoints: selected.pathPoints, text: selected.text, fontSize: selected.fontSize };
 }
 
-function splitName(name: string): string[] {
+function splitName(name: string, maxLines = 2): string[] {
   const words = name.trim().split(/\s+/);
   if (words.length < 2) return [name];
+  if (maxLines === 3 && words.length >= 3) {
+    let bestLines = [name];
+    let bestWidth = Infinity;
+    for (let i = 1; i < words.length - 1; i++) {
+      for (let j = i + 1; j < words.length; j++) {
+        const lines = [words.slice(0, i).join(" "), words.slice(i, j).join(" "), words.slice(j).join(" ")];
+        const width = Math.max(...lines.map(estimateTextWidth));
+        if (width < bestWidth) [bestLines, bestWidth] = [lines, width];
+      }
+    }
+    return bestLines;
+  }
 
   let bestLines = [name];
   let bestWidth = Infinity;
@@ -145,13 +172,15 @@ function getRegionLabelPath(
   regionIds: TypedArray,
   pole: [number, number],
   cellsNumber: number,
-  offset: number
+  offset: number,
+  step?: number,
+  maxLength?: number
 ): { pathPoints: Point[]; length: number } {
   const maxLakeSize = cellsNumber / 20;
   const [x0, y0] = pole;
   const rays = ANGLES.map(({ angle, dx, dy }) => ({
     angle,
-    ...raycast({ regionId, regionIds, x0, y0, dx, dy, maxLakeSize, offset })
+    ...raycast({ regionId, regionIds, x0, y0, dx, dy, maxLakeSize, offset, step, maxLength })
   }));
   const [ray1, ray2] = findBestRayPair(rays);
   const { points, length } = getPathPoints(ray1, ray2, pole);

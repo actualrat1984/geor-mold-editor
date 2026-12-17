@@ -68,7 +68,7 @@ function checkout(ref) {
   const dir = path.join(tmp, "base");
   execFileSync("git", ["worktree", "add", "--detach", "--quiet", dir, ref], { cwd: repo, stdio: "inherit" });
   const lock = file => fs.readFileSync(path.join(file, "package-lock.json"), "utf8");
-  if (lock(dir) === lock(repo)) fs.symlinkSync(path.join(repo, "node_modules"), path.join(dir, "node_modules"), "dir");
+  if (lock(dir) === lock(repo)) fs.symlinkSync(path.join(repo, "node_modules"), path.join(dir, "node_modules"), process.platform === "win32" ? "junction" : "dir");
   else execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: dir, stdio: "ignore" });
   return dir;
 }
@@ -340,7 +340,8 @@ try {
   baseDir = checkout(baseRef);
   sides.push(await serve("base", baseDir, 4310), await serve("head", repo, 4311));
 
-  browser = await chromium.launch();
+  const executablePath = process.env.ATLAS_BROWSER || process.env.PLAYWRIGHT_CHROMIUM_PATH;
+  browser = await chromium.launch(executablePath ? { executablePath } : undefined);
   const mapFile = await makeMapFile(browser, sides[0]);
   for (let round = 0; round <= rounds; round++) {
     for (const side of round % 2 ? sides : [...sides].reverse()) {
@@ -352,7 +353,11 @@ try {
 } finally {
   await browser?.close();
   for (const { server } of sides) server.kill();
-  if (baseDir) execFileSync("git", ["worktree", "remove", "--force", baseDir], { cwd: repo });
+  if (baseDir) {
+    const baseModules = path.join(baseDir, "node_modules");
+    try { if (fs.lstatSync(baseModules).isSymbolicLink()) fs.unlinkSync(baseModules); } catch {}
+    execFileSync("git", ["worktree", "remove", "--force", baseDir], { cwd: repo });
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

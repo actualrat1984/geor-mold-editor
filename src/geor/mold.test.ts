@@ -1,4 +1,11 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { Grid } from "@/model/graph/grid-generator";
+import { Pack } from "@/model/graph/pack-generator";
+import { Options } from "@/model/options/options-model";
+import { States } from "@/model/political/states-generator";
+import { declutterLabels } from "@/renderers/labels/declutter";
+import { fitStateLabel } from "@/renderers/labels/fit-state-label";
 import { cleanMask, DEFAULT_MASK_SETTINGS, type Mold, Molds, maskFromImage } from "./mold";
 import { nestRings } from "./mold-apply";
 import { initMoldPolitics } from "./mold-politics";
@@ -92,6 +99,180 @@ describe("Ge'or molds", () => {
       expect(pack.cultures[0].type).toBe("Generic");
     } finally {
       globalThis.pack = prevPack;
+    }
+  });
+
+  it("enables landSubdivision=2 on ocean-heavy molds and subdivides land deterministically in Pack.generate()", () => {
+    const oceanMold: Mold = {
+      name: "OceanWorld",
+      source: "atlas",
+      width: 100,
+      height: 50,
+      land: new Uint8Array(5000).map((_, i) => (i < 1000 ? 1 : 0))
+    };
+    expect(Molds.landShare(oceanMold)).toBeCloseTo(0.2);
+    expect(Molds.landSubdivision(oceanMold)).toBe(2);
+    expect(Molds.landSubdivision({ ...oceanMold, land: new Uint8Array(5000).fill(1) })).toBeUndefined();
+
+    const prevGrid = globalThis.grid;
+    const prevPack = globalThis.pack;
+    const prevOptions = globalThis.options;
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph = { width: 200, height: 100, points: 400, sampling: "square", jitter: 0.9 };
+      globalThis.grid = Grid.generate("subdiv-seed", options.map.graph);
+      grid.cells.h = new Uint8Array(grid.points.length).fill(50);
+      grid.cells.t = new Int8Array(grid.points.length).fill(2);
+      grid.cells.f = new Uint16Array(grid.points.length).fill(1);
+      globalThis.pack = {} as typeof pack;
+
+      options.map.graph.landSubdivision = 1;
+      Pack.generate();
+      const baseCount = pack.cells.i.length;
+
+      options.map.graph.landSubdivision = 2;
+      Pack.generate();
+      const subdividedPointsA = pack.cells.p.map(([x, y]) => [x, y]);
+      expect(subdividedPointsA.length).toBeGreaterThan(baseCount * 2);
+
+      Pack.generate();
+      expect(pack.cells.p).toEqual(subdividedPointsA);
+    } finally {
+      globalThis.grid = prevGrid;
+      globalThis.pack = prevPack;
+      globalThis.options = prevOptions;
+    }
+  });
+
+  it("updates only affected poles in States.getPoles(onlyIds) and batches changes in States.setCellsBatch()", () => {
+    const prevGrid = globalThis.grid;
+    const prevPack = globalThis.pack;
+    const prevOptions = globalThis.options;
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph = { width: 200, height: 100, points: 64, sampling: "square", jitter: 0 };
+      globalThis.grid = Grid.generate("batch-seed", options.map.graph);
+      grid.cells.h = new Uint8Array(grid.points.length).fill(50);
+      grid.cells.t = new Int8Array(grid.points.length).fill(2);
+      grid.cells.f = new Uint16Array(grid.points.length).fill(1);
+      globalThis.pack = {} as typeof pack;
+      Pack.generate();
+      const n = pack.cells.i.length;
+      pack.cells.f = new Uint16Array(n).fill(1);
+      pack.cells.state = new Uint16Array(n).map((_, i) => (pack.cells.p[i][0] < 100 ? 1 : 2));
+      pack.cells.province = new Uint16Array(n);
+      pack.cells.burg = new Uint16Array(n);
+      pack.cells.pop = new Float32Array(n).fill(1);
+      pack.features = [{ i: 0 }, { i: 1, type: "island", land: true }] as unknown as typeof pack.features;
+      pack.burgs = [{ i: 0 }] as unknown as typeof pack.burgs;
+      pack.provinces = [{ i: 0 }] as unknown as typeof pack.provinces;
+      const center1 = pack.cells.i.find(i => pack.cells.state[i] === 1)!;
+      const center2 = pack.cells.i.find(i => pack.cells.state[i] === 2)!;
+      const swapCell = pack.cells.i.find(i => pack.cells.state[i] === 1 && i !== center1)!;
+      pack.states = [
+        { i: 0, name: "Neutrals" },
+        { i: 1, name: "Alpha", center: center1, pole: [999, 999], neighbors: [] },
+        { i: 2, name: "Beta", center: center2, pole: [888, 888], neighbors: [] }
+      ] as unknown as typeof pack.states;
+
+      const affected = States.setCellsBatch(new Map([[swapCell, 2]]));
+      expect([...affected].sort()).toEqual([1, 2]);
+      expect(pack.cells.state[swapCell]).toBe(2);
+      expect(pack.states[1].pole).not.toEqual([999, 999]);
+      expect(pack.states[2].pole).not.toEqual([888, 888]);
+    } finally {
+      globalThis.grid = prevGrid;
+      globalThis.pack = prevPack;
+      globalThis.options = prevOptions;
+    }
+  });
+
+  it("shrinks state labels below 40% on dense maps and declutters analytically without getBoundingClientRect", () => {
+    const prevPack = globalThis.pack;
+    const prevOptions = globalThis.options;
+    const prevStyles = globalThis.styles;
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      globalThis.styles = {
+        labels: { options: { zoomSize: "geometric" }, groups: { state: { attrs: { "font-size": "22" } } } }
+      } as unknown as typeof styles;
+      options.map.graph = { width: 200, height: 100, points: 100, sampling: "square", jitter: 0.9 };
+      globalThis.pack = {
+        cells: {
+          i: [0, 1],
+          p: [
+            [50, 50],
+            [80, 50]
+          ],
+          f: [1, 1],
+          state: new Uint16Array([1, 2]),
+          find: () => 0
+        },
+        features: [{ i: 0 }, { i: 1, type: "island", shoreline: [] }],
+        states: Array.from({ length: 45 }, (_, i) => ({
+          i,
+          name: i === 1 ? "Long Kingdom Name" : `S${i}`,
+          fullName: i === 1 ? "Long Kingdom Name" : `S${i}`,
+          center: 0,
+          pole: [50, 50],
+          cells: 4,
+          area: 12
+        }))
+      } as unknown as typeof pack;
+      Pack.findCell = (x: number, y: number) => (Math.hypot(x - 50, y - 50) <= 5 ? 0 : 1);
+
+      const fitted = fitStateLabel(pack.states[1], "state");
+      expect(fitted.fontSize).toBeLessThan(40);
+
+      const container = document.createElement("g");
+      const group = document.createElement("g");
+      group.dataset.group = "state";
+      const t1 = document.createElement("text");
+      t1.id = "stateLabel1";
+      const t2 = document.createElement("text");
+      t2.id = "stateLabel2";
+      t1.getBoundingClientRect = () => {
+        throw new Error("should not force layout");
+      };
+      t2.getBoundingClientRect = () => {
+        throw new Error("should not force layout");
+      };
+      group.append(t1, t2);
+      container.append(group);
+
+      const scene = new Map([
+        [
+          "stateLabel1",
+          {
+            id: "stateLabel1",
+            entityId: 1,
+            type: "state" as const,
+            group: "state",
+            text: "Big State",
+            fontSize: 100,
+            anchor: [100, 100] as [number, number]
+          }
+        ],
+        [
+          "stateLabel2",
+          {
+            id: "stateLabel2",
+            entityId: 2,
+            type: "state" as const,
+            group: "state",
+            text: "Small State",
+            fontSize: 50,
+            anchor: [100, 100] as [number, number]
+          }
+        ]
+      ]);
+      declutterLabels(container, scene);
+      expect(t1.style.visibility).toBe("");
+      expect(t2.style.visibility).toBe("hidden");
+    } finally {
+      globalThis.pack = prevPack;
+      globalThis.options = prevOptions;
+      globalThis.styles = prevStyles;
     }
   });
 });

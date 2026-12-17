@@ -1,11 +1,12 @@
 import type { LabelGroup, LabelType } from "@/model/annotations/labels-generator";
 import type { LabelData } from "@/renderers/labels/labels";
 import { Layers } from "@/renderers/layers";
+import { zoomFontSize } from "@/renderers/viewport/viewport";
 import { Scene, ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
 import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
 import { declutterLabels } from "./declutter";
-import { getLabelsData } from "./label-data";
+import { buildStateLabelData, getLabelsData } from "./label-data";
 import { renderLabelGroups } from "./label-groups";
 import { createLabelElements } from "./label-markup";
 
@@ -48,6 +49,30 @@ export function redrawLabel(label: LabelData): void {
   materializeLabel(stored, ViewportLayers.getContext());
 }
 
+/** Ge'or: incrementally refit and redraw only the affected states' labels instead of rebuilding every label */
+export function redrawStateLabels(stateIds: Iterable<number>): void {
+  if (!Layers.isOn("labels")) return;
+  if (!scene.valid) return void drawLabels();
+
+  for (const stateId of stateIds) {
+    if (!stateId) continue;
+    const id = `stateLabel${stateId}`;
+    const previous = scene.get(id);
+    if (previous) {
+      unindexLabel(previous);
+      scene.remove(id);
+    }
+    removeMaterialized(id, document);
+    const state = pack.states[stateId];
+    const next = state && !state.removed ? buildStateLabelData(state) : undefined;
+    if (next) {
+      scene.set(next);
+      indexLabel(next);
+    }
+  }
+  layer.render();
+}
+
 export function getSceneLabel(type: LabelType, id: number): LabelData | undefined {
   return scene.get(`${type}Label${id}`);
 }
@@ -88,7 +113,7 @@ function reconcileLabels(context: ViewportRenderContext): void {
   if (!labels || !textPaths) return;
 
   for (const group of options.map.labels.groups) reconcileGroup(labels, textPaths, group.name, context);
-  if (context.root === document) declutterLabels(labels); // Ge'or: overlapping names give way, see declutter.ts
+  if (context.root === document) declutterLabels(labels, scene); // Ge'or: overlapping names give way without forced reflow
 }
 
 function reconcileGroup(labels: Element, textPaths: Element, groupName: string, context: ViewportRenderContext): void {
@@ -98,7 +123,7 @@ function reconcileGroup(labels: Element, textPaths: Element, groupName: string, 
 
   const isVisible = isGroupVisible({ group: groupOptions, bounds: context.bounds });
   const visibleLabels = isVisible
-    ? (labelsByGroup.get(groupName) || []).filter(label => isLabelVisible(context.bounds, label))
+    ? (labelsByGroup.get(groupName) || []).filter(label => isLabelVisible(context.bounds, label, groupOptions))
     : [];
   const visibleIds = new Set(visibleLabels.map(label => label.id));
 
@@ -123,8 +148,20 @@ function isGroupVisible({ group, bounds }: { group: LabelGroup; bounds: Viewport
   return !dependency || !Layers.has(dependency) || Layers.isOn(dependency);
 }
 
-function isLabelVisible(bounds: ViewportRenderContext["bounds"], label: LabelData): boolean {
+function stateScreenPx(label: LabelData, group: LabelGroup | undefined, scale: number): number {
+  const groupAttrs = (styles.labels?.groups?.[group?.name || label.group]?.attrs ?? {}) as Record<string, unknown>;
+  const basePx = Number.parseFloat(String(groupAttrs["font-size"] ?? "")) || 22;
+  const groupFactor = zoomFontSize("labels", scale) / 100;
+  const labelFactor = (label.fontSize ?? 100) / 100;
+  return basePx * groupFactor * labelFactor * scale;
+}
+
+function isLabelVisible(bounds: ViewportRenderContext["bounds"], label: LabelData, group?: LabelGroup): boolean {
   if (label.hidden) return false;
+  if (label.type === "state" && !options.app.labels.showAll) {
+    const px = stateScreenPx(label, group, bounds.scale || 1);
+    if (px < 5.5 || px > 90) return false;
+  }
   const x = label.anchor[0] + (label.dx || 0);
   const y = label.anchor[1] + (label.dy || 0);
   return x >= bounds.x0 && x <= bounds.x1 && y >= bounds.y0 && y <= bounds.y1;

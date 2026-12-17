@@ -49,6 +49,16 @@ export const Molds = {
   points(mold: Mold): number {
     return Math.round(Math.min(MAX_POINTS, Math.max(10_000, mold.points ?? MOLD_POINTS)));
   },
+  /** Share of pixels in the mold that are land (0..1) */
+  landShare(mold: Mold): number {
+    let land = 0;
+    for (let i = 0; i < mold.land.length; i++) land += mold.land[i] === 1 ? 1 : 0;
+    return mold.land.length ? land / mold.land.length : 0;
+  },
+  /** Deterministic pack-cell land subdivision factor for ocean-heavy molds (keeps coasts/nations crisp) */
+  landSubdivision(mold: Mold): number | undefined {
+    return this.landShare(mold) < 0.45 ? 2 : undefined;
+  },
   /** The atlas nation at a relative position: an index into `nations` (1-based), 0 for none */
   ownerAt(mold: Mold, u: number, v: number): number {
     if (!mold.owners) return 0;

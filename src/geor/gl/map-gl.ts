@@ -96,12 +96,39 @@ const opacity = (value: unknown, fallback = 1) => {
 
 type TextureKey = "cells" | "states" | "biomes" | "ids" | "atlas";
 
+interface CachedStyle {
+  oceanBase: [number, number, number];
+  land: [number, number, number];
+  biomesAlpha: number;
+  reliefAlpha: number;
+  statesAlpha: number;
+  stateW: number;
+  provW: number;
+  stateColor: [number, number, number, number];
+  provColor: [number, number, number, number];
+}
+
 class MapGL {
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGL2RenderingContext | null = null;
   private cellProgram: WebGLProgram | null = null;
   private borderProgram: WebGLProgram | null = null;
   private reliefProgram: WebGLProgram | null = null;
+  private cellLoc: Record<
+    "uView" | "uSize" | "uMode" | "uRaw" | "uAlpha" | "uOcean" | "uShallow" | "uLand" | "uCells" | "uPalette",
+    WebGLUniformLocation | null
+  > | null = null;
+  private borderLoc: Record<
+    "uStateW" | "uProvW" | "uStateColor" | "uProvColor" | "uIds",
+    WebGLUniformLocation | null
+  > | null = null;
+  private reliefLoc: Record<
+    "uView" | "uSize" | "uAlpha" | "uAtlas" | "uColumns" | "uSlots",
+    WebGLUniformLocation | null
+  > | null = null;
+  private cellUploadBuf = new Float32Array(0);
+  private styleDirty = true;
+  private cachedStyle: CachedStyle | null = null;
   private cellVao: WebGLVertexArrayObject | null = null;
   private cellBuffer: WebGLBuffer | null = null;
   private cellVertices = 0;
@@ -154,6 +181,33 @@ class MapGL {
       this.cellProgram = this.program(CELL_VS, CELL_FS);
       this.borderProgram = this.program(QUAD_VS, BORDER_FS);
       this.reliefProgram = this.program(RELIEF_VS, RELIEF_FS);
+      this.cellLoc = {
+        uView: gl.getUniformLocation(this.cellProgram, "uView"),
+        uSize: gl.getUniformLocation(this.cellProgram, "uSize"),
+        uMode: gl.getUniformLocation(this.cellProgram, "uMode"),
+        uRaw: gl.getUniformLocation(this.cellProgram, "uRaw"),
+        uAlpha: gl.getUniformLocation(this.cellProgram, "uAlpha"),
+        uOcean: gl.getUniformLocation(this.cellProgram, "uOcean"),
+        uShallow: gl.getUniformLocation(this.cellProgram, "uShallow"),
+        uLand: gl.getUniformLocation(this.cellProgram, "uLand"),
+        uCells: gl.getUniformLocation(this.cellProgram, "uCells"),
+        uPalette: gl.getUniformLocation(this.cellProgram, "uPalette")
+      };
+      this.borderLoc = {
+        uStateW: gl.getUniformLocation(this.borderProgram, "uStateW"),
+        uProvW: gl.getUniformLocation(this.borderProgram, "uProvW"),
+        uStateColor: gl.getUniformLocation(this.borderProgram, "uStateColor"),
+        uProvColor: gl.getUniformLocation(this.borderProgram, "uProvColor"),
+        uIds: gl.getUniformLocation(this.borderProgram, "uIds")
+      };
+      this.reliefLoc = {
+        uView: gl.getUniformLocation(this.reliefProgram, "uView"),
+        uSize: gl.getUniformLocation(this.reliefProgram, "uSize"),
+        uAlpha: gl.getUniformLocation(this.reliefProgram, "uAlpha"),
+        uAtlas: gl.getUniformLocation(this.reliefProgram, "uAtlas"),
+        uColumns: gl.getUniformLocation(this.reliefProgram, "uColumns"),
+        uSlots: gl.getUniformLocation(this.reliefProgram, "uSlots")
+      };
       for (const key of Object.keys(this.textures) as TextureKey[]) this.textures[key] = gl.createTexture();
       this.idFbo = gl.createFramebuffer();
       svg.parentElement.insertBefore(canvas, svg);
@@ -193,11 +247,13 @@ class MapGL {
   /** A layer was redrawn: its data may have changed */
   drawn(): void {
     this.dataDirty = true;
+    this.styleDirty = true;
     this.request();
   }
 
   /** Draw on the next animation frame (several requests in one frame draw once) */
   request(): void {
+    this.styleDirty = true;
     if (!this.init() || this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
@@ -277,7 +333,10 @@ class MapGL {
     const { cells, states, biomes } = pack;
     const n = cells.i.length;
     const rows = Math.max(1, Math.ceil(n / TEX_WIDTH));
-    const data = new Float32Array(TEX_WIDTH * rows * 4);
+    const needed = TEX_WIDTH * rows * 4;
+    if (this.cellUploadBuf.length < needed) this.cellUploadBuf = new Float32Array(needed);
+    const data = this.cellUploadBuf.subarray(0, needed);
+    data.fill(0, n * 4);
     for (let i = 0; i < n; i++) {
       data[i * 4] = cells.state?.[i] ?? 0;
       data[i * 4 + 1] = cells.province?.[i] ?? 0;
@@ -375,8 +434,8 @@ class MapGL {
       gl.vertexAttribDivisor(icon, 1);
       gl.bindVertexArray(null);
       gl.useProgram(program);
-      gl.uniform1f(gl.getUniformLocation(program, "uColumns"), columns);
-      gl.uniform1f(gl.getUniformLocation(program, "uSlots"), Math.max(1, hrefs.length));
+      gl.uniform1f(this.reliefLoc!.uColumns, columns);
+      gl.uniform1f(this.reliefLoc!.uSlots, Math.max(1, hrefs.length));
       this.reliefOf = key;
       this.reliefPaint = paint;
       this.reliefCount = shapes.length;
@@ -384,6 +443,29 @@ class MapGL {
       this.reliefBuilding = false;
     }
     this.request();
+  }
+
+  private getStyle(ratio: number): CachedStyle {
+    if (!this.styleDirty && this.cachedStyle) return this.cachedStyle;
+    const groups = styles.borders?.groups ?? {};
+    const stateAttrs = groups.stateBorders?.attrs ?? {};
+    const provinceAttrs = groups.provinceBorders?.attrs ?? {};
+    const px = (value: unknown) => Math.max(1, Math.min(4, Math.round((Number(value) || 1) * ratio)));
+    const stateColor = rgb(stateAttrs.stroke, [0.34, 0.34, 0.43]);
+    const provinceColor = rgb(provinceAttrs.stroke, [0.34, 0.34, 0.43]);
+    this.cachedStyle = {
+      oceanBase: rgb(document.getElementById("oceanBase")?.getAttribute("fill"), [0.27, 0.43, 0.67]),
+      land: rgb(document.getElementById("landmass")?.getAttribute("fill"), [0.93, 0.96, 0.98]),
+      biomesAlpha: opacity(styles.biomes?.attrs?.opacity),
+      reliefAlpha: opacity(document.getElementById("relief")?.getAttribute("opacity")),
+      statesAlpha: opacity(styles.states?.groups?.statesBody?.attrs?.opacity, 0.4),
+      stateW: px(stateAttrs["stroke-width"]),
+      provW: Number(provinceAttrs["stroke-width"]) > 0 ? Math.max(1, Math.round(ratio)) : 0,
+      stateColor: [...stateColor, opacity(stateAttrs.opacity)],
+      provColor: [...provinceColor, opacity(provinceAttrs.opacity) * 0.6]
+    };
+    this.styleDirty = false;
+    return this.cachedStyle;
   }
 
   private draw(): void {
@@ -411,8 +493,8 @@ class MapGL {
       if (this.dataDirty) this.uploadData();
       if (Layers.isOn("relief")) void this.buildRelief();
 
-      const oceanBase = rgb(document.getElementById("oceanBase")?.getAttribute("fill"), [0.27, 0.43, 0.67]);
-      const land = rgb(document.getElementById("landmass")?.getAttribute("fill"), [0.93, 0.96, 0.98]);
+      const style = this.getStyle(ratio);
+      const { oceanBase, land } = style;
       gl.viewport(0, 0, width, height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.clearColor(oceanBase[0], oceanBase[1], oceanBase[2], 1);
@@ -420,48 +502,45 @@ class MapGL {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+      const cl = this.cellLoc!;
       const cells = (mode: number, alpha = 1, raw = false) => {
-        const p = this.cellProgram!;
-        gl.useProgram(p);
-        gl.uniform4f(gl.getUniformLocation(p, "uView"), viewport.scale, viewport.x, viewport.y, 0);
-        gl.uniform2f(gl.getUniformLocation(p, "uSize"), cssW, cssH);
-        gl.uniform1i(gl.getUniformLocation(p, "uMode"), mode);
-        gl.uniform1i(gl.getUniformLocation(p, "uRaw"), raw ? 1 : 0);
-        gl.uniform1f(gl.getUniformLocation(p, "uAlpha"), alpha);
-        gl.uniform3f(gl.getUniformLocation(p, "uOcean"), ...oceanBase);
-        gl.uniform3f(gl.getUniformLocation(p, "uShallow"), 0.93, 0.95, 0.98);
-        gl.uniform3f(gl.getUniformLocation(p, "uLand"), ...land);
+        gl.useProgram(this.cellProgram!);
+        gl.uniform4f(cl.uView, viewport.scale, viewport.x, viewport.y, 0);
+        gl.uniform2f(cl.uSize, cssW, cssH);
+        gl.uniform1i(cl.uMode, mode);
+        gl.uniform1i(cl.uRaw, raw ? 1 : 0);
+        gl.uniform1f(cl.uAlpha, alpha);
+        gl.uniform3f(cl.uOcean, ...oceanBase);
+        gl.uniform3f(cl.uShallow, 0.93, 0.95, 0.98);
+        gl.uniform3f(cl.uLand, ...land);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.textures.cells);
-        gl.uniform1i(gl.getUniformLocation(p, "uCells"), 0);
+        gl.uniform1i(cl.uCells, 0);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, mode === 1 ? this.textures.biomes : this.textures.states);
-        gl.uniform1i(gl.getUniformLocation(p, "uPalette"), 1);
+        gl.uniform1i(cl.uPalette, 1);
         gl.bindVertexArray(this.cellVao);
         gl.drawArrays(gl.TRIANGLES, 0, this.cellVertices);
         gl.bindVertexArray(null);
       };
 
       cells(0); // ocean by depth and the landmass
-      if (Layers.isOn("biomes")) cells(1, opacity(styles.biomes?.attrs?.opacity));
+      if (Layers.isOn("biomes")) cells(1, style.biomesAlpha);
       if (Layers.isOn("relief") && this.reliefCount) {
-        const p = this.reliefProgram!;
-        gl.useProgram(p);
-        gl.uniform4f(gl.getUniformLocation(p, "uView"), viewport.scale, viewport.x, viewport.y, 0);
-        gl.uniform2f(gl.getUniformLocation(p, "uSize"), cssW, cssH);
-        gl.uniform1f(
-          gl.getUniformLocation(p, "uAlpha"),
-          opacity(document.getElementById("relief")?.getAttribute("opacity"))
-        );
+        const rl = this.reliefLoc!;
+        gl.useProgram(this.reliefProgram!);
+        gl.uniform4f(rl.uView, viewport.scale, viewport.x, viewport.y, 0);
+        gl.uniform2f(rl.uSize, cssW, cssH);
+        gl.uniform1f(rl.uAlpha, style.reliefAlpha);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.textures.atlas);
-        gl.uniform1i(gl.getUniformLocation(p, "uAtlas"), 0);
+        gl.uniform1i(rl.uAtlas, 0);
         gl.bindVertexArray(this.reliefVao);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.reliefCount);
         gl.bindVertexArray(null);
       }
-      if (Layers.isOn("states")) cells(2, opacity(styles.states?.groups?.statesBody?.attrs?.opacity, 0.4));
-      if (Layers.isOn("borders")) this.drawBorders(width, height, cells);
+      if (Layers.isOn("states")) cells(2, style.statesAlpha);
+      if (Layers.isOn("borders")) this.drawBorders(width, height, style, cells);
 
       this.stats.frames++;
       this.stats.lastFrameMs = performance.now() - started;
@@ -470,12 +549,14 @@ class MapGL {
       this.failed = true;
       document.getElementById("map")?.classList.remove(MAP_CLASS);
       canvas.remove();
+      Layers.flushDeferredSvg();
     }
   }
 
   private drawBorders(
     width: number,
     height: number,
+    style: CachedStyle,
     cells: (mode: number, alpha?: number, raw?: boolean) => void
   ): void {
     const gl = this.gl!;
@@ -493,23 +574,15 @@ class MapGL {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.BLEND);
 
-    const p = this.borderProgram!;
-    gl.useProgram(p);
-    const groups = styles.borders?.groups ?? {};
-    const stateAttrs = groups.stateBorders?.attrs ?? {};
-    const provinceAttrs = groups.provinceBorders?.attrs ?? {};
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const px = (value: unknown) => Math.max(1, Math.min(4, Math.round((Number(value) || 1) * ratio)));
-    const provinces = Number(provinceAttrs["stroke-width"]) > 0 ? Math.max(1, Math.round(ratio)) : 0;
-    gl.uniform1i(gl.getUniformLocation(p, "uStateW"), px(stateAttrs["stroke-width"]));
-    gl.uniform1i(gl.getUniformLocation(p, "uProvW"), provinces);
-    const stateColor = rgb(stateAttrs.stroke, [0.34, 0.34, 0.43]);
-    const provinceColor = rgb(provinceAttrs.stroke, [0.34, 0.34, 0.43]);
-    gl.uniform4f(gl.getUniformLocation(p, "uStateColor"), ...stateColor, opacity(stateAttrs.opacity));
-    gl.uniform4f(gl.getUniformLocation(p, "uProvColor"), ...provinceColor, opacity(provinceAttrs.opacity) * 0.6);
+    const bl = this.borderLoc!;
+    gl.useProgram(this.borderProgram!);
+    gl.uniform1i(bl.uStateW, style.stateW);
+    gl.uniform1i(bl.uProvW, style.provW);
+    gl.uniform4f(bl.uStateColor, ...style.stateColor);
+    gl.uniform4f(bl.uProvColor, ...style.provColor);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.textures.ids);
-    gl.uniform1i(gl.getUniformLocation(p, "uIds"), 0);
+    gl.uniform1i(bl.uIds, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

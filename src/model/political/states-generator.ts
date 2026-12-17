@@ -540,13 +540,19 @@ class StatesModule {
     log.timeEnd("normalizeStates");
   }
 
-  // calculate pole of inaccessibility for each state
-  getPoles() {
-    const getType = (cellId: number) => pack.cells.state[cellId];
+  // calculate pole of inaccessibility for each state (or only the given state ids)
+  getPoles(onlyIds?: ReadonlySet<number>) {
+    const getType = onlyIds?.size
+      ? (cellId: number) => {
+          const s = pack.cells.state[cellId];
+          return onlyIds.has(s) ? s : 0;
+        }
+      : (cellId: number) => pack.cells.state[cellId];
     const poles = getPolesOfInaccessibility(pack, getType);
 
     pack.states.forEach(s => {
       if (!s.i || s.removed) return;
+      if (onlyIds?.size && !onlyIds.has(s.i)) return;
       s.pole = poles[s.i] || [0, 0];
     });
   }
@@ -1317,7 +1323,7 @@ class StatesModule {
       tags: []
     });
     states[i].economy.tariffs = this.defineTariffs(states[i]);
-    this.getPoles();
+    this.getPoles(new Set(overlord ? [i, overlord] : [i]));
     this.findNeighbors();
     this.collectStatistics();
     this.defineStateForms([i]);
@@ -1407,7 +1413,7 @@ class StatesModule {
     this.logAnnexation(ruling, merged);
     this.findNeighbors();
     this.collectStatistics();
-    this.getPoles();
+    this.getPoles(new Set([rulingStateId]));
     if (asProvinces) Provinces.getPoles();
   }
 
@@ -1626,18 +1632,51 @@ class StatesModule {
         throw new Error(`Cell ${cell} is the center of state ${cells.state[cell]} and cannot change hands`);
     }
 
+    const affectedStates = new Set<number>([stateId]);
     const affectedProvinces = new Set<number>();
     for (const cell of cellIds) {
-      if (cells.state[cell] === stateId) continue;
+      const previous = cells.state[cell];
+      if (previous === stateId) continue;
+      if (previous) affectedStates.add(previous);
       affectedProvinces.add(cells.province[cell]);
       cells.state[cell] = stateId;
       if (cells.burg[cell]) burgs[cells.burg[cell]].state = stateId;
     }
     if (!affectedProvinces.size) return;
-    this.getPoles();
+    this.getPoles(affectedStates);
     this.findNeighbors();
     this.adjustProvinces([...affectedProvinces]);
     this.collectStatistics();
+  }
+
+  /** Apply a batch of cell -> stateId reassignments in one pass (one poles/neighbors/stats update) */
+  setCellsBatch(changes: ReadonlyMap<number, number>): Set<number> {
+    const affectedStates = new Set<number>();
+    if (!changes.size) return affectedStates;
+    const { cells, states, burgs } = pack;
+    const centers = new Set(states.filter(state => state.i && !state.removed).map(state => state.center));
+    const affectedProvinces = new Set<number>();
+
+    for (const [cell, stateId] of changes) {
+      this.living(stateId);
+      if (!Number.isInteger(cell) || cell < 0 || cell >= cells.i.length) throw new Error(`Cell ${cell} does not exist`);
+      if (cells.h[cell] < 20) throw new Error(`Cell ${cell} is water; states hold land only`);
+      const previous = cells.state[cell];
+      if (centers.has(cell) && previous !== stateId)
+        throw new Error(`Cell ${cell} is the center of state ${previous} and cannot change hands`);
+      if (previous === stateId) continue;
+      if (previous) affectedStates.add(previous);
+      if (stateId) affectedStates.add(stateId);
+      if (cells.province[cell]) affectedProvinces.add(cells.province[cell]);
+      cells.state[cell] = stateId;
+      if (cells.burg[cell]) burgs[cells.burg[cell]].state = stateId;
+    }
+    if (!affectedStates.size) return affectedStates;
+    this.getPoles(affectedStates);
+    this.findNeighbors();
+    if (affectedProvinces.size) this.adjustProvinces([...affectedProvinces]);
+    this.collectStatistics();
+    return affectedStates;
   }
 
   /** Provinces whose cells changed state: wholly taken ones change owner, split ones divide or join a neighbor */

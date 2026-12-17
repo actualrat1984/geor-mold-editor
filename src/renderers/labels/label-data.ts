@@ -76,6 +76,10 @@ function buildProvinceLabel(province: Province): LabelData | undefined {
   };
 }
 
+export function buildStateLabelData(state: State): LabelData | undefined {
+  return buildStateLabel(state, true);
+}
+
 function buildStateLabel(state: State, geometry: boolean): LabelData | undefined {
   if (state.removed) return undefined;
   const group = state.label?.group || "state";
