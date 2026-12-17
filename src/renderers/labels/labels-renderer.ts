@@ -2,11 +2,11 @@ import { sizeTitle } from "@/geor/titles";
 import type { LabelGroup, LabelType } from "@/model/annotations/labels-generator";
 import type { LabelData } from "@/renderers/labels/labels";
 import { Layers } from "@/renderers/layers";
-import { zoomFontSize } from "@/renderers/viewport/viewport";
+import { viewport, zoomFontSize } from "@/renderers/viewport/viewport";
 import { Scene, ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
 import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
-import { declutterLabels } from "./declutter";
+import { declutterLabels, selectDeclutteredIds } from "./declutter";
 import { buildStateLabelData, getLabelsData } from "./label-data";
 import { renderLabelGroups } from "./label-groups";
 import { createLabelElements } from "./label-markup";
@@ -114,28 +114,55 @@ function reconcileLabels(context: ViewportRenderContext): void {
   const textPaths = findElement(context.root, "textPaths");
   if (!labels || !textPaths) return;
 
+  if (context.root === document && !options.app.labels.showAll) {
+    const perGroup = new Map<string, LabelData[]>();
+    const allCandidates: LabelData[] = [];
+    for (const group of options.map.labels.groups) {
+      const isVisible = isGroupVisible({ group, bounds: context.bounds });
+      const list = isVisible
+        ? (labelsByGroup.get(group.name) || []).filter(label => isLabelVisible(context.bounds, label, group))
+        : [];
+      perGroup.set(group.name, list);
+      for (const label of list) allCandidates.push(label);
+    }
+    const kept = selectDeclutteredIds(allCandidates, context.bounds.scale || 1, viewport.x, viewport.y);
+    for (const group of options.map.labels.groups) {
+      const visibleLabels = (perGroup.get(group.name) || []).filter(label => kept.has(label.id));
+      reconcileGroup(labels, textPaths, group.name, context, visibleLabels);
+    }
+    return;
+  }
+
   for (const group of options.map.labels.groups) reconcileGroup(labels, textPaths, group.name, context);
   if (context.root === document) declutterLabels(labels, scene); // Ge'or: overlapping names give way without forced reflow
 }
 
-function reconcileGroup(labels: Element, textPaths: Element, groupName: string, context: ViewportRenderContext): void {
+function reconcileGroup(
+  labels: Element,
+  textPaths: Element,
+  groupName: string,
+  context: ViewportRenderContext,
+  preFiltered?: LabelData[]
+): void {
   const group = labels.querySelector<SVGGElement>(`:scope > [data-group="${CSS.escape(groupName)}"]`);
   const groupOptions = options.map.labels.groups.find(group => group.name === groupName);
   if (!group || !groupOptions) return;
 
-  const isVisible = isGroupVisible({ group: groupOptions, bounds: context.bounds });
-  const visibleLabels = isVisible
-    ? (labelsByGroup.get(groupName) || []).filter(label => isLabelVisible(context.bounds, label, groupOptions))
-    : [];
+  const visibleLabels =
+    preFiltered ??
+    (isGroupVisible({ group: groupOptions, bounds: context.bounds })
+      ? (labelsByGroup.get(groupName) || []).filter(label => isLabelVisible(context.bounds, label, groupOptions))
+      : []);
   const visibleIds = new Set(visibleLabels.map(label => label.id));
 
+  const existing = new Map<string, SVGTextElement>();
   for (const child of Array.from(group.children)) {
-    if (visibleIds.has(child.id)) continue;
-    removeMaterialized(child.id, context.root);
+    if (visibleIds.has(child.id)) existing.set(child.id, child as SVGTextElement);
+    else removeMaterialized(child.id, context.root);
   }
 
   for (const label of visibleLabels) {
-    const isMaterialized = group.querySelector<SVGTextElement>(`#${label.id}`);
+    const isMaterialized = existing.get(label.id);
     if (isMaterialized) sizeTitle(isMaterialized, label, context.bounds.scale);
     else materialize(label, group, textPaths, context.bounds.scale);
   }

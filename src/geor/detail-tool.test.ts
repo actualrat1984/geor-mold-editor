@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
-import { estimateAdded, remapOrigin } from "./detail-tool";
+import { boxSideAt, estimateAdded, remapOrigin } from "./detail-tool";
 
 describe("Ge'or Add detail", () => {
   it("splits only the land inside a box, keeps every cell outside it and counts what it adds", () => {
@@ -67,5 +67,11 @@ describe("Ge'or Add detail", () => {
     } finally {
       globalThis.pack = previous;
     }
+  });
+
+  it("smooths edge cells on large fine (>16) boxes without affecting <=16 boxes", () => {
+    expect(boxSideAt(12, 50, [10, 10, 90, 90, 32], 10, 2)).toBe(16);
+    expect(boxSideAt(50, 50, [10, 10, 90, 90, 32], 10, 2)).toBe(32);
+    expect(boxSideAt(12, 50, [10, 10, 90, 90, 16], 10, 2)).toBe(16);
   });
 });

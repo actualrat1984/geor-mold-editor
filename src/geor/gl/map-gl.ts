@@ -7,7 +7,9 @@
 // for the editors; exports show them again. Rivers, lakes, coastlines, names and icons stay SVG on top.
 
 import { color as d3color } from "d3";
+import { Rivers } from "@/model/physical/river-generator";
 import { getReliefShapes } from "@/renderers/draw-relief-icons";
+import { getRiversRevision } from "@/renderers/draw-rivers";
 import { Layers } from "@/renderers/layers";
 import { viewport } from "@/renderers/viewport/viewport";
 import { log } from "@/utils/logger";
@@ -17,26 +19,61 @@ const MAP_CLASS = "geor-gl";
 const TEX_WIDTH = 2048;
 const ATLAS_CELL = 128; // px per relief symbol in the atlas
 const ATLAS_COLUMNS = 16;
-const HIDDEN = ["#ocean", "#landmass", "#biomes", "#relief", "#statesBody", "#borders"];
+const HIDDEN = [
+  "#ocean",
+  "#landmass",
+  "#lakes",
+  "#biomes",
+  "#rivers",
+  "#relief",
+  "#statesBody",
+  "#borders",
+  "#coastline"
+];
 
 const CELL_VS = `#version 300 es
 in vec2 aPos; in float aCell;
 uniform vec4 uView; // scale, x, y, unused
 uniform vec2 uSize; // css px
-uniform highp sampler2D uCells; uniform sampler2D uPalette; uniform int uMode;
-uniform vec3 uOcean; uniform vec3 uShallow; uniform vec3 uLand;
+uniform highp sampler2D uCells; uniform sampler2D uPalette; uniform sampler2D uBiomes; uniform sampler2D uStates;
+uniform int uMode; uniform float uBiomesAlpha; uniform float uStatesAlpha;
+uniform vec3 uOcean; uniform vec3 uShallow; uniform vec3 uLand; uniform vec3 uLake; uniform bool uShowLakes;
 flat out vec4 vColor;
 void main(){
   vec2 s=(aPos*uView.x+uView.yz)/uSize;
   gl_Position=vec4(s.x*2.0-1.0,1.0-s.y*2.0,0.0,1.0);
   int id=int(aCell+0.5);
-  vec4 c=texelFetch(uCells,ivec2(id%${TEX_WIDTH},id/${TEX_WIDTH}),0); // state, province, biome, height
+  vec4 c=texelFetch(uCells,ivec2(id%${TEX_WIDTH},id/${TEX_WIDTH}),0); // state (or lake flag when water), province, biome, height
   bool land=c.a>=20.0;
-  if(uMode==0){ // ground: ocean by depth, land plain
-    vColor=land?vec4(uLand,1.0):vec4(mix(uOcean,uShallow,pow(clamp(c.a/19.0,0.0,1.0),3.0)*0.55),1.0);
-  } else if(uMode==3){ // ids for borders: state+1 and province, 16 bits each; water is 0
+  vec4 waterColor=(uShowLakes&&c.r>0.5)?vec4(uLake,1.0):vec4(mix(uOcean,uShallow,pow(clamp(c.a/19.0,0.0,1.0),3.0)*0.55),1.0);
+  if(uMode==0){ // ground: ocean by depth (or lake), land plain
+    vColor=land?vec4(uLand,1.0):waterColor;
+  } else if(uMode==3){ // ids for borders & coastlines: state+1 and province, 16 bits each; water is 0
     float s=land?c.r+1.0:0.0, v=c.g;
     vColor=vec4(floor(s/256.0)/255.0,mod(s,256.0)/255.0,floor(v/256.0)/255.0,mod(v,256.0)/255.0);
+  } else if(uMode>=4){ // Ge'or: fused ground + biomes (+ states when uMode==5) in one vertex pass
+    if(!land){
+      vColor=waterColor;
+      return;
+    }
+    vec3 col=uLand;
+    if(uBiomesAlpha>0.0){
+      int bi=int(c.b+0.5);
+      if(bi>0){
+        vec4 b=texelFetch(uBiomes,ivec2(bi,0),0);
+        float ba=b.a*uBiomesAlpha;
+        col=b.rgb*ba+col*(1.0-ba);
+      }
+    }
+    if(uMode==5&&uStatesAlpha>0.0){
+      int si=int(c.r+0.5);
+      if(si>0){
+        vec4 st=texelFetch(uStates,ivec2(si,0),0);
+        float sa=st.a*uStatesAlpha;
+        col=st.rgb*sa+col*(1.0-sa);
+      }
+    }
+    vColor=vec4(col,1.0);
   } else {
     int index=uMode==1?int(c.b+0.5):int(c.r+0.5);
     vColor=(!land||index==0)?vec4(0.0):texelFetch(uPalette,ivec2(index,0),0);
@@ -51,26 +88,38 @@ void main(){
 }`;
 const QUAD_VS = `#version 300 es
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }`;
-// a pixel is on a border when a neighbour within the width has another state (or province); the smaller id draws
+// a pixel is on a border or coastline when a neighbour within the width has another state/province or water
 const BORDER_FS = `#version 300 es
-precision highp float; uniform sampler2D uIds; uniform int uStateW; uniform int uProvW;
-uniform vec4 uStateColor; uniform vec4 uProvColor; out vec4 o;
+precision highp float; uniform sampler2D uIds; uniform int uStateW; uniform int uProvW; uniform int uCoastW;
+uniform vec4 uStateColor; uniform vec4 uProvColor; uniform vec4 uCoastColor; out vec4 o;
 float sid(vec4 v){ return floor(v.r*255.0+0.5)*256.0+floor(v.g*255.0+0.5); }
 float pid(vec4 v){ return floor(v.b*255.0+0.5)*256.0+floor(v.a*255.0+0.5); }
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy); ivec2 size=textureSize(uIds,0);
   vec4 c=texelFetch(uIds,p,0); float s=sid(c); if(s==0.0) discard;
-  float pv=pid(c); bool province=false; int reach=max(uStateW,uProvW);
+  float pv=pid(c); bool province=false; bool coast=false; int reach=max(max(uStateW,uProvW),uCoastW);
+  if(reach==0) discard;
   for(int dy=-4;dy<=4;dy++) for(int dx=-4;dx<=4;dx++){
     int d=max(abs(dx),abs(dy)); if(d==0||d>reach) continue;
     vec4 n=texelFetch(uIds,clamp(p+ivec2(dx,dy),ivec2(0),size-1),0); float ns=sid(n);
-    if(ns==0.0) continue;
-    if(ns>s&&d<=uStateW){ o=vec4(uStateColor.rgb*uStateColor.a,uStateColor.a); return; }
+    if(ns==0.0){ if(uCoastW>0&&d<=uCoastW) coast=true; continue; }
+    if(uStateW>0&&ns>s&&d<=uStateW){ o=vec4(uStateColor.rgb*uStateColor.a,uStateColor.a); return; }
     if(ns==s&&uProvW>0&&d<=uProvW&&pid(n)>pv) province=true;
   }
   if(province){ o=vec4(uProvColor.rgb*uProvColor.a,uProvColor.a); return; }
+  if(coast){ o=vec4(uCoastColor.rgb*uCoastColor.a,uCoastColor.a); return; }
   discard;
 }`;
+const RIVER_VS = `#version 300 es
+in vec2 aPos;
+uniform vec4 uView; uniform vec2 uSize;
+void main(){
+  vec2 s=(aPos*uView.x+uView.yz)/uSize;
+  gl_Position=vec4(s.x*2.0-1.0,1.0-s.y*2.0,0.0,1.0);
+}`;
+const RIVER_FS = `#version 300 es
+precision highp float; uniform vec4 uColor; out vec4 o;
+void main(){ o=vec4(uColor.rgb*uColor.a,uColor.a); }`;
 const RELIEF_VS = `#version 300 es
 in vec2 aCorner; in vec4 aIcon; // x, y, size (map units), atlas slot
 uniform vec4 uView; uniform vec2 uSize; uniform float uColumns; uniform float uSlots;
@@ -100,13 +149,17 @@ type TextureKey = "cells" | "states" | "biomes" | "ids" | "atlas";
 interface CachedStyle {
   oceanBase: [number, number, number];
   land: [number, number, number];
+  lake: [number, number, number];
   biomesAlpha: number;
   reliefAlpha: number;
   statesAlpha: number;
   stateW: number;
   provW: number;
+  coastW: number;
   stateColor: [number, number, number, number];
   provColor: [number, number, number, number];
+  coastColor: [number, number, number, number];
+  riverColor: [number, number, number, number];
 }
 
 class MapGL {
@@ -115,18 +168,42 @@ class MapGL {
   private cellProgram: WebGLProgram | null = null;
   private borderProgram: WebGLProgram | null = null;
   private reliefProgram: WebGLProgram | null = null;
+  private riverProgram: WebGLProgram | null = null;
   private cellLoc: Record<
-    "uView" | "uSize" | "uMode" | "uRaw" | "uAlpha" | "uOcean" | "uShallow" | "uLand" | "uCells" | "uPalette",
+    | "uView"
+    | "uSize"
+    | "uMode"
+    | "uRaw"
+    | "uAlpha"
+    | "uBiomesAlpha"
+    | "uStatesAlpha"
+    | "uOcean"
+    | "uShallow"
+    | "uLand"
+    | "uLake"
+    | "uShowLakes"
+    | "uCells"
+    | "uPalette"
+    | "uBiomes"
+    | "uStates",
     WebGLUniformLocation | null
   > | null = null;
+  private cssW = 0;
+  private cssH = 0;
   private borderLoc: Record<
-    "uStateW" | "uProvW" | "uStateColor" | "uProvColor" | "uIds",
+    "uStateW" | "uProvW" | "uCoastW" | "uStateColor" | "uProvColor" | "uCoastColor" | "uIds",
     WebGLUniformLocation | null
   > | null = null;
   private reliefLoc: Record<
     "uView" | "uSize" | "uAlpha" | "uAtlas" | "uColumns" | "uSlots",
     WebGLUniformLocation | null
   > | null = null;
+  private riverLoc: Record<"uView" | "uSize" | "uColor", WebGLUniformLocation | null> | null = null;
+  private riverVao: WebGLVertexArrayObject | null = null;
+  private riverBuffer: WebGLBuffer | null = null;
+  private riverVertices = 0;
+  private riversOf: unknown = null;
+  private riversRev = -1;
   private cellUploadBuf = new Float32Array(0);
   private styleDirty = true;
   private cachedStyle: CachedStyle | null = null;
@@ -184,23 +261,32 @@ class MapGL {
       this.cellProgram = this.program(CELL_VS, CELL_FS);
       this.borderProgram = this.program(QUAD_VS, BORDER_FS);
       this.reliefProgram = this.program(RELIEF_VS, RELIEF_FS);
+      this.riverProgram = this.program(RIVER_VS, RIVER_FS);
       this.cellLoc = {
         uView: gl.getUniformLocation(this.cellProgram, "uView"),
         uSize: gl.getUniformLocation(this.cellProgram, "uSize"),
         uMode: gl.getUniformLocation(this.cellProgram, "uMode"),
         uRaw: gl.getUniformLocation(this.cellProgram, "uRaw"),
         uAlpha: gl.getUniformLocation(this.cellProgram, "uAlpha"),
+        uBiomesAlpha: gl.getUniformLocation(this.cellProgram, "uBiomesAlpha"),
+        uStatesAlpha: gl.getUniformLocation(this.cellProgram, "uStatesAlpha"),
         uOcean: gl.getUniformLocation(this.cellProgram, "uOcean"),
         uShallow: gl.getUniformLocation(this.cellProgram, "uShallow"),
         uLand: gl.getUniformLocation(this.cellProgram, "uLand"),
+        uLake: gl.getUniformLocation(this.cellProgram, "uLake"),
+        uShowLakes: gl.getUniformLocation(this.cellProgram, "uShowLakes"),
         uCells: gl.getUniformLocation(this.cellProgram, "uCells"),
-        uPalette: gl.getUniformLocation(this.cellProgram, "uPalette")
+        uPalette: gl.getUniformLocation(this.cellProgram, "uPalette"),
+        uBiomes: gl.getUniformLocation(this.cellProgram, "uBiomes"),
+        uStates: gl.getUniformLocation(this.cellProgram, "uStates")
       };
       this.borderLoc = {
         uStateW: gl.getUniformLocation(this.borderProgram, "uStateW"),
         uProvW: gl.getUniformLocation(this.borderProgram, "uProvW"),
+        uCoastW: gl.getUniformLocation(this.borderProgram, "uCoastW"),
         uStateColor: gl.getUniformLocation(this.borderProgram, "uStateColor"),
         uProvColor: gl.getUniformLocation(this.borderProgram, "uProvColor"),
+        uCoastColor: gl.getUniformLocation(this.borderProgram, "uCoastColor"),
         uIds: gl.getUniformLocation(this.borderProgram, "uIds")
       };
       this.reliefLoc = {
@@ -211,15 +297,33 @@ class MapGL {
         uColumns: gl.getUniformLocation(this.reliefProgram, "uColumns"),
         uSlots: gl.getUniformLocation(this.reliefProgram, "uSlots")
       };
+      this.riverLoc = {
+        uView: gl.getUniformLocation(this.riverProgram, "uView"),
+        uSize: gl.getUniformLocation(this.riverProgram, "uSize"),
+        uColor: gl.getUniformLocation(this.riverProgram, "uColor")
+      };
       for (const key of Object.keys(this.textures) as TextureKey[]) this.textures[key] = gl.createTexture();
       this.idFbo = gl.createFramebuffer();
       svg.parentElement.insertBefore(canvas, svg);
       this.canvas = canvas;
       const style = document.head.appendChild(document.createElement("style"));
       style.textContent = `svg#map.${MAP_CLASS} { background: transparent !important; }
-        ${HIDDEN.map(id => `svg#map.${MAP_CLASS} ${id}`).join(", ")} { display: none !important; }`;
+        ${HIDDEN.map(id => `svg#map.${MAP_CLASS} ${id}`).join(", ")} { display: none !important; }
+        svg#map.${MAP_CLASS} #vignette, svg#map.${MAP_CLASS} #fogging, svg#map.${MAP_CLASS} #debug { pointer-events: none; }`;
       svg.classList.add(MAP_CLASS);
-      new ResizeObserver(() => this.request()).observe(svg);
+      this.cssW = svg.clientWidth || window.innerWidth;
+      this.cssH = svg.clientHeight || window.innerHeight;
+      new ResizeObserver(entries => {
+        const rect = entries[0]?.contentRect;
+        if (rect?.width && rect?.height) {
+          this.cssW = Math.round(rect.width);
+          this.cssH = Math.round(rect.height);
+        } else {
+          this.cssW = svg.clientWidth || window.innerWidth;
+          this.cssH = svg.clientHeight || window.innerHeight;
+        }
+        this.request();
+      }).observe(svg);
       return true;
     } catch (error) {
       if ((error as Error).message !== "off") log.warn("GPU map layers unavailable, painting SVG", error);
@@ -337,7 +441,7 @@ class MapGL {
 
   private uploadData(): void {
     const gl = this.gl!;
-    const { cells, states, biomes } = pack;
+    const { cells, features, states, biomes } = pack;
     const n = cells.i.length;
     const rows = Math.max(1, Math.ceil(n / TEX_WIDTH));
     const needed = TEX_WIDTH * rows * 4;
@@ -345,10 +449,11 @@ class MapGL {
     const data = this.cellUploadBuf.subarray(0, needed);
     data.fill(0, n * 4);
     for (let i = 0; i < n; i++) {
-      data[i * 4] = cells.state?.[i] ?? 0;
+      const h = cells.h[i];
+      data[i * 4] = h >= 20 ? (cells.state?.[i] ?? 0) : features?.[cells.f?.[i]]?.type === "lake" ? 1 : 0;
       data[i * 4 + 1] = cells.province?.[i] ?? 0;
       data[i * 4 + 2] = cells.biome?.[i] ?? 0;
-      data[i * 4 + 3] = cells.h[i];
+      data[i * 4 + 3] = h;
     }
     this.texture("cells", gl.RGBA32F, gl.RGBA, gl.FLOAT, TEX_WIDTH, rows, data);
     const palette = (list: ({ color?: string; removed?: boolean } | undefined)[]) => {
@@ -458,24 +563,92 @@ class MapGL {
     this.request();
   }
 
+  /** Ge'or: river ribbons triangulated once on change so pan/zoom draws them in one GPU call */
+  private buildRivers(): void {
+    const rev = getRiversRevision();
+    if (this.riversOf === pack.rivers && this.riversRev === rev) return;
+    const gl = this.gl!;
+    const verts: number[] = [];
+    for (const river of pack.rivers ?? []) {
+      if (!river?.cells || river.cells.length < 2) continue;
+      const pts = river.points?.length === river.cells.length ? river.points : null;
+      const points = Rivers.addMeandering(river.cells, pts);
+      if (points.length < 2) continue;
+      let flux = 0;
+      let lxPrev = 0;
+      let lyPrev = 0;
+      let rxPrev = 0;
+      let ryPrev = 0;
+      for (let idx = 0; idx < points.length; idx++) {
+        const [x0, y0] = points[idx - 1] || points[idx];
+        const [x1, y1, pointFlux] = points[idx];
+        const [x2, y2] = points[idx + 1] || points[idx];
+        if (pointFlux > flux) flux = pointFlux;
+        const offset = Rivers.getOffset({
+          flux,
+          pointIndex: idx,
+          widthFactor: river.widthFactor,
+          startingWidth: river.sourceWidth
+        });
+        const angle = Math.atan2(y0 - y2, x0 - x2);
+        const s = Math.sin(angle) * offset;
+        const c = Math.cos(angle) * offset;
+        const lx = x1 - s;
+        const ly = y1 + c;
+        const rx = x1 + s;
+        const ry = y1 - c;
+        if (idx > 0) {
+          verts.push(lxPrev, lyPrev, rxPrev, ryPrev, lx, ly, lx, ly, rxPrev, ryPrev, rx, ry);
+        }
+        lxPrev = lx;
+        lyPrev = ly;
+        rxPrev = rx;
+        ryPrev = ry;
+      }
+    }
+    this.riverVertices = verts.length / 2;
+    if (this.riverVertices > 0) {
+      this.riverVao ??= gl.createVertexArray();
+      this.riverBuffer ??= gl.createBuffer();
+      gl.bindVertexArray(this.riverVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.riverBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      const pos = gl.getAttribLocation(this.riverProgram!, "aPos");
+      gl.enableVertexAttribArray(pos);
+      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 8, 0);
+      gl.bindVertexArray(null);
+    }
+    this.riversOf = pack.rivers;
+    this.riversRev = rev;
+  }
+
   private getStyle(ratio: number): CachedStyle {
     if (!this.styleDirty && this.cachedStyle) return this.cachedStyle;
     const groups = styles.borders?.groups ?? {};
     const stateAttrs = groups.stateBorders?.attrs ?? {};
     const provinceAttrs = groups.provinceBorders?.attrs ?? {};
+    const coastAttrs = styles.coastline?.groups?.sea_island?.attrs ?? {};
+    const riverAttrs =
+      styles.rivers?.groups?.regular?.attrs ?? Object.values(styles.rivers?.groups ?? {})[0]?.attrs ?? {};
     const px = (value: unknown) => Math.max(1, Math.min(4, Math.round((Number(value) || 1) * ratio)));
     const stateColor = rgb(stateAttrs.stroke, [0.34, 0.34, 0.43]);
     const provinceColor = rgb(provinceAttrs.stroke, [0.34, 0.34, 0.43]);
+    const coastColor = rgb(coastAttrs.stroke, [0.12, 0.12, 0.12]);
+    const riverColor = rgb(riverAttrs.fill, [0.36, 0.59, 0.73]);
     this.cachedStyle = {
       oceanBase: rgb(document.getElementById("oceanBase")?.getAttribute("fill"), [0.27, 0.43, 0.67]),
       land: rgb(document.getElementById("landmass")?.getAttribute("fill"), [0.93, 0.96, 0.98]),
+      lake: rgb(styles.lakes?.groups?.freshwater?.attrs?.fill, [0.65, 0.76, 0.99]),
       biomesAlpha: opacity(styles.biomes?.attrs?.opacity),
       reliefAlpha: opacity(document.getElementById("relief")?.getAttribute("opacity")),
       statesAlpha: opacity(styles.states?.groups?.statesBody?.attrs?.opacity, 0.4),
       stateW: px(stateAttrs["stroke-width"]),
       provW: Number(provinceAttrs["stroke-width"]) > 0 ? Math.max(1, Math.round(ratio)) : 0,
+      coastW: Math.max(1, Math.min(3, Math.round(ratio))),
       stateColor: [...stateColor, opacity(stateAttrs.opacity)],
-      provColor: [...provinceColor, opacity(provinceAttrs.opacity) * 0.6]
+      provColor: [...provinceColor, opacity(provinceAttrs.opacity) * 0.6],
+      coastColor: [...coastColor, opacity(coastAttrs.opacity, 0.75)],
+      riverColor: [...riverColor, opacity(riverAttrs.opacity, 0.9)]
     };
     this.styleDirty = false;
     return this.cachedStyle;
@@ -487,9 +660,8 @@ class MapGL {
     const gl = this.gl!;
     const canvas = this.canvas!;
     try {
-      const svg = document.getElementById("map")!;
-      const cssW = svg.clientWidth || window.innerWidth;
-      const cssH = svg.clientHeight || window.innerHeight;
+      const cssW = this.cssW || viewport.width || window.innerWidth;
+      const cssH = this.cssH || viewport.height || window.innerHeight;
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       const width = Math.round(cssW * ratio);
       const height = Math.round(cssH * ratio);
@@ -519,6 +691,9 @@ class MapGL {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       const cl = this.cellLoc!;
+      const bAlpha = Layers.isOn("biomes") ? style.biomesAlpha : 0;
+      const sAlpha = Layers.isOn("states") ? style.statesAlpha : 0;
+      const showLakes = Layers.isOn("lakes") ? 1 : 0;
       const cells = (mode: number, alpha = 1, raw = false) => {
         gl.useProgram(this.cellProgram!);
         gl.uniform4f(cl.uView, viewport.scale, viewport.x, viewport.y, 0);
@@ -526,45 +701,70 @@ class MapGL {
         gl.uniform1i(cl.uMode, mode);
         gl.uniform1i(cl.uRaw, raw ? 1 : 0);
         gl.uniform1f(cl.uAlpha, alpha);
+        gl.uniform1f(cl.uBiomesAlpha, bAlpha);
+        gl.uniform1f(cl.uStatesAlpha, sAlpha);
         gl.uniform3f(cl.uOcean, ...oceanBase);
         gl.uniform3f(cl.uShallow, 0.93, 0.95, 0.98);
         gl.uniform3f(cl.uLand, ...land);
+        gl.uniform3f(cl.uLake, ...style.lake);
+        gl.uniform1i(cl.uShowLakes, showLakes);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.textures.cells);
         gl.uniform1i(cl.uCells, 0);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, mode === 1 ? this.textures.biomes : this.textures.states);
         gl.uniform1i(cl.uPalette, 1);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.biomes);
+        gl.uniform1i(cl.uBiomes, 2);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.states);
+        gl.uniform1i(cl.uStates, 3);
         gl.bindVertexArray(this.cellVao);
         for (const { first, count } of ranges) gl.drawArrays(gl.TRIANGLES, first, count);
         gl.bindVertexArray(null);
       };
 
-      cells(0); // ocean by depth and the landmass
-      if (Layers.isOn("biomes")) cells(1, style.biomesAlpha);
       const reliefFade = Math.max(0, Math.min(1, (32 - viewport.scale) / 16));
-      if (Layers.isOn("relief") && this.reliefCount && reliefFade > 0) {
-        const reliefRanges = visibleRanges(this.reliefZones, viewport, cssW, cssH);
-        if (reliefRanges.length) {
-          const rl = this.reliefLoc!;
-          gl.useProgram(this.reliefProgram!);
-          gl.uniform4f(rl.uView, viewport.scale, viewport.x, viewport.y, 0);
-          gl.uniform2f(rl.uSize, cssW, cssH);
-          gl.uniform1f(rl.uAlpha, style.reliefAlpha * reliefFade);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, this.textures.atlas);
-          gl.uniform1i(rl.uAtlas, 0);
-          gl.bindVertexArray(this.reliefVao);
-          gl.bindBuffer(gl.ARRAY_BUFFER, this.reliefBuffer);
-          for (const { first, count } of reliefRanges) {
-            gl.vertexAttribPointer(this.reliefIconLoc, 4, gl.FLOAT, false, 16, first * 16);
-            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
-          }
+      const reliefRanges =
+        Layers.isOn("relief") && this.reliefCount && reliefFade > 0
+          ? visibleRanges(this.reliefZones, viewport, cssW, cssH)
+          : [];
+      if (reliefRanges.length) {
+        cells(4); // ocean + lakes + land + biomes in one pass, relief on top, then states
+        const rl = this.reliefLoc!;
+        gl.useProgram(this.reliefProgram!);
+        gl.uniform4f(rl.uView, viewport.scale, viewport.x, viewport.y, 0);
+        gl.uniform2f(rl.uSize, cssW, cssH);
+        gl.uniform1f(rl.uAlpha, style.reliefAlpha * reliefFade);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.atlas);
+        gl.uniform1i(rl.uAtlas, 0);
+        gl.bindVertexArray(this.reliefVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.reliefBuffer);
+        for (const { first, count } of reliefRanges) {
+          gl.vertexAttribPointer(this.reliefIconLoc, 4, gl.FLOAT, false, 16, first * 16);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+        }
+        gl.bindVertexArray(null);
+        if (sAlpha > 0) cells(2, sAlpha);
+      } else {
+        cells(5); // Ge'or: ocean + lakes + land + biomes + states in a single vertex pass
+      }
+      if (Layers.isOn("rivers")) {
+        this.buildRivers();
+        if (this.riverVertices > 0) {
+          const rvl = this.riverLoc!;
+          gl.useProgram(this.riverProgram!);
+          gl.uniform4f(rvl.uView, viewport.scale, viewport.x, viewport.y, 0);
+          gl.uniform2f(rvl.uSize, cssW, cssH);
+          gl.uniform4f(rvl.uColor, ...style.riverColor);
+          gl.bindVertexArray(this.riverVao);
+          gl.drawArrays(gl.TRIANGLES, 0, this.riverVertices);
           gl.bindVertexArray(null);
         }
       }
-      if (Layers.isOn("states")) cells(2, style.statesAlpha);
-      if (Layers.isOn("borders")) this.drawBorders(width, height, style, cells);
+      if (Layers.isOn("borders") || Layers.isOn("coastline")) this.drawBorders(width, height, style, cells);
 
       this.stats.frames++;
       this.stats.lastFrameMs = performance.now() - started;
@@ -599,11 +799,15 @@ class MapGL {
     gl.enable(gl.BLEND);
 
     const bl = this.borderLoc!;
+    const showBorders = Layers.isOn("borders");
+    const showCoast = Layers.isOn("coastline");
     gl.useProgram(this.borderProgram!);
-    gl.uniform1i(bl.uStateW, style.stateW);
-    gl.uniform1i(bl.uProvW, style.provW);
+    gl.uniform1i(bl.uStateW, showBorders ? style.stateW : 0);
+    gl.uniform1i(bl.uProvW, showBorders ? style.provW : 0);
+    gl.uniform1i(bl.uCoastW, showCoast ? style.coastW : 0);
     gl.uniform4f(bl.uStateColor, ...style.stateColor);
     gl.uniform4f(bl.uProvColor, ...style.provColor);
+    gl.uniform4f(bl.uCoastColor, ...style.coastColor);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.textures.ids);
     gl.uniform1i(bl.uIds, 0);

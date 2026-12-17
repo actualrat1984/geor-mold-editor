@@ -55,9 +55,9 @@ export const Molds = {
     for (let i = 0; i < mold.land.length; i++) land += mold.land[i] === 1 ? 1 : 0;
     return mold.land.length ? land / mold.land.length : 0;
   },
-  /** Ge'or: 2x2 land subdivision for regions, 3x3 for whole-planet molds. */
+  /** Atlas maps reserve part of the land budget for the detailed ownership grid. */
   landSubdivision(mold: Mold): number | undefined {
-    return (mold.points ?? 0) > 250_000 ? 3 : 2;
+    return !mold.owners && (mold.points ?? 0) > 250_000 ? 3 : 2;
   },
   /** The atlas nation at a relative position: an index into `nations` (1-based), 0 for none */
   ownerAt(mold: Mold, u: number, v: number): number {

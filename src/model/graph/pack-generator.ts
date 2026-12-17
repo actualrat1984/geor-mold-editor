@@ -1,7 +1,7 @@
 // The packed graph: a second Voronoi diagram built from the grid points that actually matter for the map
 
 import { polygonArea, type Quadtree, quadtree } from "d3";
-import { refineLand } from "@/geor/detail";
+import { boxSideAt, refineLand } from "@/geor/detail";
 import type { Point } from "@/types/global";
 import type { PackedGraph } from "@/types/packed-graph";
 import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
@@ -48,7 +48,10 @@ class PackModule {
     const refine = options.map.graph.refine ?? [];
     const refineSide = (x: number, y: number) => {
       let s = 0;
-      for (const [l, t, r, b, n] of refine) if (x >= l && x <= r && y >= t && y <= b && n > s) s = n;
+      for (const box of refine) {
+        const n = boxSideAt(x, y, box, spacing, side);
+        if (n > s) s = n;
+      }
       return s;
     };
 
@@ -87,7 +90,7 @@ class PackModule {
         const step = spacing / fine;
         for (let a = 0; a < fine; a++) {
           for (let b = 0; b < fine; b++) {
-            const sub = i * 4096 + a * 64 + b + 0.37; // its own hash: cells outside the boxes keep their places
+            const sub = (fine <= 16 ? i * 1024 + a * 32 : i * 4096 + a * 64) + b + 0.37; // keeps <=16 saved boxes identical
             const px = rn(x + (a + 0.5 - fine / 2) * step + jitter(sub) * step * 0.6, 3);
             const py = rn(y + (b + 0.5 - fine / 2) * step + jitter(sub + 0.5) * step * 0.6, 3);
             if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue;
@@ -104,8 +107,8 @@ class PackModule {
         for (let a = 0; a < side; a++) {
           for (let b = 0; b < side; b++) {
             const sub = i * 16 + a * 4 + b;
-            const px = rn(x + (a + 0.5 - side / 2) * step + jitter(sub) * step * 0.6, 3);
-            const py = rn(y + (b + 0.5 - side / 2) * step + jitter(sub + 0.5) * step * 0.6, 3);
+            const px = rn(x + (a + 0.5 - side / 2) * step + jitter(sub) * step * 0.6, 2);
+            const py = rn(y + (b + 0.5 - side / 2) * step + jitter(sub + 0.5) * step * 0.6, 2);
             if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue; // the map edge is left to the grid
             const key = px * 1e6 + py;
             if (seen.has(key)) continue; // Voronoi needs distinct points

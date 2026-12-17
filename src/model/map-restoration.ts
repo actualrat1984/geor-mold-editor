@@ -99,7 +99,7 @@ class MapRestorationModule {
   regraph(change: () => void): void {
     this.transaction(() => {
       change();
-      const snapshot = this.snapshot();
+      const snapshot = this.snapshot(true);
       pack = { ...pack };
       Pack.generate();
       Features.markupPack();
@@ -143,7 +143,7 @@ class MapRestorationModule {
   }
 
   /** capture the map before its graph is rebuilt */
-  snapshot(): MapSnapshot {
+  snapshot(shallowGeometry = false): MapSnapshot {
     const { p } = pack.cells;
     // a damaged map can hold ids beyond its graph: such a river cannot be followed and is dropped
     const riverAnchors = pack.rivers.map(river =>
@@ -151,7 +151,9 @@ class MapRestorationModule {
         ? Rivers.getRiverPoints(river.cells, river.points ?? null)
         : []
     );
-    return { pack: structuredClone(pack), spacing: grid.spacing, riverAnchors };
+    if (!shallowGeometry) return { pack: structuredClone(pack), spacing: grid.spacing, riverAnchors };
+    const { cells, vertices, ...rest } = pack;
+    return { pack: { ...structuredClone(rest), cells, vertices } as PackedGraph, spacing: grid.spacing, riverAnchors };
   }
 
   /** restore the snapshot data onto the current graph, already built and marked up */

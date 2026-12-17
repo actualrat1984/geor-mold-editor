@@ -37,6 +37,16 @@ function rank(text: SVGTextElement): number {
   return BURG_RANK[(text.parentElement as HTMLElement | null)?.dataset.group ?? ""] ?? 5;
 }
 
+function rankByType(type: string, group: string): number {
+  if (type === "state") return 0;
+  if (type === "added") return 1;
+  if (type === "province") return 2;
+  if (type === "burg") return BURG_RANK[group] ?? 5;
+  if (type === "river") return 6;
+  if (type === "route") return 7;
+  return 8;
+}
+
 const overlaps = (a: BoxRect, b: BoxRect) =>
   a.left < b.right + PADDING && b.left < a.right + PADDING && a.top < b.bottom + PADDING && b.top < a.bottom + PADDING;
 
@@ -71,6 +81,49 @@ function estimateLabelBox(data: LabelData, scale: number, vx: number, vy: number
   return { left, top, right: left + width, bottom: top + height, width, height };
 }
 
+const CELL = 120;
+const gridKeys = (box: BoxRect): string[] => {
+  const out: string[] = [];
+  for (let x = Math.floor((box.left - PADDING) / CELL); x <= Math.floor(box.right / CELL); x++)
+    for (let y = Math.floor((box.top - PADDING) / CELL); y <= Math.floor(box.bottom / CELL); y++) out.push(`${x},${y}`);
+  return out;
+};
+
+/** Select non-overlapping label IDs analytically before DOM materialization */
+export function selectDeclutteredIds(candidates: LabelData[], scale: number, vx: number, vy: number): Set<string> {
+  const vw = window.innerWidth || 1920;
+  const vh = window.innerHeight || 1080;
+  const groupScale = typeof styles !== "undefined" ? zoomFontSize("labels", scale) / 100 : 1;
+
+  const items: { id: string; box: BoxRect; rank: number }[] = [];
+  for (const data of candidates) {
+    const box = estimateLabelBox(data, scale, vx, vy, groupScale);
+    if (box.width > 0 && box.height > 0 && box.right >= 0 && box.left <= vw && box.bottom >= 0 && box.top <= vh) {
+      const distance = Math.hypot(box.left + box.width / 2 - vw / 2, box.top + box.height / 2 - vh / 2);
+      const priority =
+        data.moldArea !== undefined && scale >= 8 && distance < 65
+          ? -1 + distance / 100
+          : rankByType(data.type, data.group);
+      items.push({ id: data.id, box, rank: priority });
+    }
+  }
+  items.sort((a, b) => a.rank - b.rank || b.box.height - a.box.height || b.box.width - a.box.width);
+
+  const kept = new Set<string>();
+  const grid = new Map<string, BoxRect[]>();
+  for (const { id, box } of items) {
+    const cells = gridKeys(box);
+    if (cells.some(key => grid.get(key)?.some(other => overlaps(box, other)))) continue;
+    kept.add(id);
+    for (const key of cells) {
+      const list = grid.get(key);
+      if (list) list.push(box);
+      else grid.set(key, [box]);
+    }
+  }
+  return kept;
+}
+
 /** Hide every name that would overlap a more important or larger one; names off screen are left alone */
 export function declutterLabels(container: Element, scene?: LabelSceneLookup): void {
   const texts = [...container.querySelectorAll<SVGTextElement>(":scope > g > text")];
@@ -101,17 +154,9 @@ export function declutterLabels(container: Element, scene?: LabelSceneLookup): v
   items.sort((a, b) => a.rank - b.rank || b.box.height - a.box.height || b.box.width - a.box.width);
 
   // a coarse grid of placed boxes keeps the check cheap for hundreds of names
-  const CELL = 120;
   const grid = new Map<string, BoxRect[]>();
-  const keys = (box: BoxRect) => {
-    const out: string[] = [];
-    for (let x = Math.floor((box.left - PADDING) / CELL); x <= Math.floor(box.right / CELL); x++)
-      for (let y = Math.floor((box.top - PADDING) / CELL); y <= Math.floor(box.bottom / CELL); y++)
-        out.push(`${x},${y}`);
-    return out;
-  };
   for (const { text, box } of items) {
-    const cells = keys(box);
+    const cells = gridKeys(box);
     const hide = cells.some(key => grid.get(key)?.some(other => overlaps(box, other)));
     const wasHidden = text.style.visibility === "hidden";
     if (hide) {

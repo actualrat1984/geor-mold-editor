@@ -11,8 +11,10 @@ import { Dialog } from "@/ui/dialog/dialog";
 import { toast } from "@/ui/toasts";
 import { log } from "@/utils/logger";
 import { ensureEl } from "@/utils/node-utils";
+import { boxSideAt, type DetailBox } from "./detail";
 
-export type DetailBox = [number, number, number, number, number]; // left, top, right, bottom, side
+export { boxSideAt, type DetailBox };
+
 const MAX_SIDE = 48;
 const MAX_CELLS = 3_000_000; // past this the browser runs short of memory while rebuilding
 const TARGETS_KM = [16, 8, 4, 2, 1];
@@ -21,21 +23,27 @@ let overlay: HTMLDivElement | null = null;
 
 /** Land grid cells per side each cell inside the box is split into, now */
 function currentSide(x: number, y: number): number {
-  let side = options.map.graph.landSubdivision ?? 1;
-  for (const [l, t, r, b, n] of options.map.graph.refine ?? [])
-    if (x >= l && x <= r && y >= t && y <= b) side = Math.max(side, n);
+  const base = options.map.graph.landSubdivision ?? 1;
+  let side = base;
+  for (const box of options.map.graph.refine ?? []) {
+    const n = boxSideAt(x, y, box, grid.spacing, base);
+    if (n > side) side = n;
+  }
   return side;
 }
 
 /** Packed cells the box adds at `side` */
 export function estimateAdded(box: [number, number, number, number], side: number): number {
   const [l, t, r, b] = box;
+  const base = options.map.graph.landSubdivision ?? 1;
+  const candidate: DetailBox = [l, t, r, b, side];
   let added = 0;
   for (const i of grid.cells.i) {
     const [x, y] = grid.points[i];
     if (x < l || x > r || y < t || y > b || grid.cells.h[i] < 20) continue;
     const now = currentSide(x, y);
-    if (side > now) added += side * side - now * now;
+    const next = boxSideAt(x, y, candidate, grid.spacing, base);
+    if (next > now) added += next * next - now * now;
   }
   return added;
 }
@@ -76,6 +84,31 @@ export function addDetail(box: [number, number, number, number], side: number): 
   toast(`Added ${added.toLocaleString()} cells in ${secs} s`, "success");
 }
 
+export function undoLastDetail(): void {
+  const refine = options.map.graph.refine;
+  if (!refine?.length) return;
+  const started = performance.now();
+  const geor = options.map.geor;
+  const old = geor ? { p: pack.cells.p, h: pack.cells.h, state: pack.cells.state } : null;
+  try {
+    undraw();
+    MapRestoration.regraph(() => {
+      const next = refine.slice(0, -1);
+      if (next.length) options.map.graph.refine = next;
+      else delete options.map.graph.refine;
+    });
+    if (old && options.map.geor) options.map.geor.origin = remapOrigin(old, options.map.geor.origin);
+  } catch (error) {
+    log.error(error);
+    Layers.drawAll();
+    toast(`Could not undo detail: ${(error as Error).message}. The map is unchanged`, "error");
+    return;
+  }
+  Layers.drawAll();
+  const secs = ((performance.now() - started) / 1000).toFixed(1);
+  toast(`Removed last detail box in ${secs} s`, "success");
+}
+
 function askSize(box: [number, number, number, number]): void {
   const { unit, scale } = options.map.units.distance;
   const spacing = grid.spacing * scale;
@@ -113,6 +146,17 @@ function askSize(box: [number, number, number, number]): void {
           setTimeout(() => addDetail(box, side), 30); // let the toast paint
         }
       },
+      ...(options.map.graph.refine?.length
+        ? [
+            {
+              label: "Undo last detail",
+              onClick: () => {
+                toast("Removing last detail…", "info");
+                setTimeout(undoLastDetail, 30);
+              }
+            }
+          ]
+        : []),
       { label: "Cancel" }
     ]
   });

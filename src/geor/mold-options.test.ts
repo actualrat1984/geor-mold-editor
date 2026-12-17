@@ -20,4 +20,22 @@ describe("Ge'or mold record in a .map file", () => {
     expect(options.map.graph.detail).toEqual(detail);
     expect(options.map.geor).toEqual(geor);
   });
+
+  it("upgrades old default zoom limits (20 and 60) once and preserves user-picked limits afterwards", () => {
+    localStorage.clear();
+    for (const oldMax of [20, 60]) {
+      localStorage.removeItem("geor-zoom-upgraded-400");
+      localStorage.setItem("fmg-options", JSON.stringify({ app: { zoomExtent: { min: 1, max: oldMax } } }));
+      Options.restore();
+      expect(options.app.zoomExtent.max).toBe(400);
+    }
+
+    localStorage.setItem("fmg-options", JSON.stringify({ app: { zoomExtent: { min: 1, max: 60 } } }));
+    Options.restore();
+    expect(options.app.zoomExtent.max).toBe(60);
+
+    localStorage.setItem("fmg-options", JSON.stringify({ app: { zoomExtent: { min: 1, max: 35 } } }));
+    Options.restore();
+    expect(options.app.zoomExtent.max).toBe(35);
+  });
 });

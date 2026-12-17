@@ -243,7 +243,14 @@ class OptionsModel {
 
     options = parseSections<OptionsData>(optionsSchema, this.getDefaultOptions(), source, "Options.restore");
     delete options.map.viewOnly; // kept by earlier versions
-    if (options.app.zoomExtent.max <= 60) options.app.zoomExtent.max = 400; // Ge'or: old defaults too shallow for county detail
+    const zoomUpgradeKey = "geor-zoom-upgraded-400";
+    if (
+      (options.app.zoomExtent.max === 20 || options.app.zoomExtent.max === 60) &&
+      !localStorage.getItem(zoomUpgradeKey)
+    ) {
+      options.app.zoomExtent.max = 400; // Ge'or: upgrade old default ceilings once; keep any limit the owner picks
+      localStorage.setItem(zoomUpgradeKey, "1");
+    }
     this.repairSets();
     this.setGraphSize(Pins.valueOr("mapWidth", window.innerWidth), Pins.valueOr("mapHeight", window.innerHeight));
     log.setDebug(options.app.debug);

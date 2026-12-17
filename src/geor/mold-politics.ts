@@ -134,27 +134,25 @@ function createInnermostFinder(totalCells: number) {
 function createNations(mold: Mold): void {
   const { cells, states, burgs } = pack;
   const { width, height } = options.map.graph;
-  const groups = new Map<number, number[]>();
+  const groups = new Map<string, { nation: NonNullable<Mold["nations"]>[number]; cells: number[] }>();
 
   for (const cell of cells.i) {
     if (cells.h[cell] < 20) continue;
     const owner = Molds.ownerAt(mold, cells.p[cell][0] / width, cells.p[cell][1] / height);
-    if (!owner) continue;
-    let list = groups.get(owner);
-    if (!list) {
-      list = [];
-      groups.set(owner, list);
+    const nation = owner ? mold.nations?.[owner - 1] : undefined;
+    if (!nation) continue;
+    let entry = groups.get(nation.key);
+    if (!entry) {
+      entry = { nation, cells: [] };
+      groups.set(nation.key, entry);
     }
-    list.push(cell);
+    entry.cells.push(cell);
   }
 
   if (!groups.size) return;
   const findInnermost = createInnermostFinder(cells.i.length);
 
-  for (const [owner, group] of groups) {
-    const nation = mold.nations?.[owner - 1];
-    if (!nation) continue;
-
+  for (const { nation, cells: group } of groups.values()) {
     const stateId = states.length;
     const center = findInnermost(group);
     const [x, y] = cells.p[center];

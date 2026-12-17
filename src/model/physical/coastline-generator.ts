@@ -89,7 +89,8 @@ class CoastlineGenerator {
       return [];
     }
 
-    const simplifiedPoints = simplify(points, options.map.graph.detail ? 0.04 : SIMPLIFICATION_TOLERANCE);
+    const tolerance = options.map.graph.detail ? (feature.cells < 12 ? 0.08 : 0.25) : SIMPLIFICATION_TOLERANCE;
+    const simplifiedPoints = simplify(points, tolerance);
     return clipPoly(simplifiedPoints, options.map.graph.width, options.map.graph.height, 1);
   }
 

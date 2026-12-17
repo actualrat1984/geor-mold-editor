@@ -67,17 +67,18 @@ function handleZoomPerFrame(): void {
   MapGLLayers.drawNow(); // Ge'or: the GPU ground follows the camera in the same frame
   updateFeatureMaskBounds();
 
-  if (didScaleChange) {
+  const continuous = options.app.performance.viewportRedraw === "continuous";
+  if (didScaleChange && continuous) {
     Layers.draw("scaleBar");
     applyControlsScale();
-    if (options.app.performance.viewportRedraw === "continuous") applyZoomSizes();
+    applyZoomSizes();
   }
 
   if (didPositionChange) Layers.draw("coordinates");
 
   for (const listener of viewportListeners) listener();
   redrawTracedImage();
-  if (options.app.performance.viewportRedraw === "continuous") ViewportLayers.schedule();
+  if (continuous) ViewportLayers.schedule();
 }
 
 /** Rewrite map content once zoom gesture settles */
@@ -92,8 +93,8 @@ function handleZoomEnd(event: D3ZoomEvent<SVGSVGElement, unknown>): void {
   }
 
   // Ge'or: wheel events can arrive just after d3 ends a gesture on slower CPUs.
-  if (event.sourceEvent?.type === "wheel" && !MapGLLayers.active && options.map?.geor) {
-    previewTimer = window.setTimeout(finishCamera, 180);
+  if (event.sourceEvent?.type === "wheel" && options.map?.geor) {
+    previewTimer = window.setTimeout(finishCamera, MapGLLayers.active ? 120 : 180);
   } else finishCamera();
 }
 
@@ -154,6 +155,7 @@ export function restoreFeatureMaskBounds(root: ParentNode): void {
 const CONTROL_CONTAINERS =
   '[data-layer="rulers"], [data-layer="debug"], #regimentBase, #rotationControl, #journeyOverlay';
 let controlsRule: CSSStyleRule | null = null;
+let lastControlsPx = "";
 
 /** Handles keep screen size: `--px` is a screen pixel in map units; a rule restyles only them */
 function applyControlsScale(): void {
@@ -161,11 +163,16 @@ function applyControlsScale(): void {
     const sheet = document.head.appendChild(document.createElement("style")).sheet!;
     controlsRule = sheet.cssRules[sheet.insertRule(`${CONTROL_CONTAINERS} {}`)] as CSSStyleRule;
   }
-  controlsRule.style.setProperty("--px", `${1 / viewport.scale}px`);
+  const next = `${1 / viewport.scale}px`;
+  if (next === lastControlsPx) return;
+  lastControlsPx = next;
+  controlsRule.style.setProperty("--px", next);
 }
 
 export function invokeActiveZooming(): void {
   updateFeatureMaskBounds();
+  Layers.draw("scaleBar");
+  applyControlsScale();
   applyZoomSizes();
   applyBorderSizes(); // Ge'or: borders keep their on-screen width
   MapGLLayers.request();
