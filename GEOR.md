@@ -20,8 +20,13 @@ removed. Atlas nations come back as locked states with their atlas names, colour
 (each gets an automatic capital, as the generator requires). The mold's frame and each cell's original state are kept
 in `options.map.geor`, so they are saved in the `.map` file and Apply to worldmap still works after reopening it.
 
-Molds use 40,000 cells, show trees and grass at 20% density and redraw labels and relief once a zoom settles (the
-"speed" performance preset, now the default). Together these keep a large mold smooth to pan and zoom.
+Molds use 40,000 cells, show trees and grass at 20% density (none on a world-scale mold), leave the ice layer off and
+redraw labels and relief once a zoom settles (the "speed" performance preset, now the default). Together these keep a
+large mold smooth to pan and zoom.
+
+Nation names are spread over zoom levels by size: the 30 largest always (`mold-large`), the next 100 from zoom 2
+(`mold-medium`) and the rest from zoom 4 (`mold-small`). Change the ranges in the Labels editor, or move a nation's name
+to another group. The placeholder capitals have no icons and no names.
 
 ## Build the offline file
 

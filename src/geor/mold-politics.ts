@@ -10,8 +10,14 @@ import { Religions } from "@/model/society/religions-generator";
 import { Layers } from "@/renderers/layers";
 import { type Mold, Molds } from "./mold";
 
-const MOLD_LAYERS = ["biomes", "relief", "rivers", "lakes", "coastline", "ice", "scaleBar", "vignette"];
-const NATION_LAYERS = ["states", "borders", "labels", "burgIcons"];
+const MOLD_LAYERS = ["biomes", "relief", "rivers", "lakes", "coastline", "scaleBar", "vignette"]; // ice: thousands of shapes, one click away in Layers
+const NATION_LAYERS = ["states", "borders", "labels"]; // capitals are placeholders the generator requires: no icons
+// Nation names by size rank: the largest always, the rest as the view zooms in (the labels editor can change it)
+const NAME_TIERS = [
+  { name: "mold-large", count: 30, zoom: { min: null, max: 20 } },
+  { name: "mold-medium", count: 100, zoom: { min: 2, max: 20 } },
+  { name: "mold-small", count: Infinity, zoom: { min: 4, max: 20 } }
+];
 const ICON_DENSITY = 0.2; // trees and grass at 20%: the relief layer stays smooth to pan (mountains and hills unchanged)
 export const GEOR_TAG = "geor."; // tags keep letters, digits, ._- and lowercase: atlas ids already fit
 
@@ -81,15 +87,46 @@ function createNations(mold: Mold): void {
   }
 }
 
+/** Spread nation names over zoom levels by size rank, and hide the placeholder capitals' names */
+function tierNames(): void {
+  const { cells, states } = pack;
+  const size = new Map<number, number>();
+  for (const cell of cells.i)
+    if (cells.state[cell]) size.set(cells.state[cell], (size.get(cells.state[cell]) ?? 0) + 1);
+  const { groups } = options.map.labels;
+  for (const tier of NAME_TIERS) {
+    if (!groups.some(group => group.name === tier.name))
+      groups.push({ name: tier.name, type: "state", zoom: tier.zoom });
+    if (!styles.labels.groups[tier.name] && styles.labels.groups.state)
+      styles.labels.groups[tier.name] = structuredClone(styles.labels.groups.state);
+  }
+  const ranked = states
+    .filter(state => state.i && !state.removed)
+    .sort((a, b) => (size.get(b.i) ?? 0) - (size.get(a.i) ?? 0));
+  let from = 0;
+  for (const tier of NAME_TIERS) {
+    for (const state of ranked.slice(from, from + tier.count)) state.label = { ...state.label, group: tier.name };
+    from += tier.count;
+  }
+  for (const state of states) {
+    const capital = state.i && !state.removed ? pack.burgs[state.capital] : undefined;
+    if (capital) capital.label = { ...capital.label, hidden: true }; // only these: later maps keep their capitals' names
+  }
+}
+
 /** The last generation step: empty the politics of a mold, then let the next "New Map" be an ordinary one */
 export function finishMold(): void {
   const mold = Molds.active;
   if (!mold) return;
   clearPolitics();
   options.map.lore.name = mold.name;
-  for (const biome of pack.biomes) biome.iconsDensity = Math.round(biome.iconsDensity * ICON_DENSITY);
+  const icons = mold.density ? 0 : ICON_DENSITY; // a world-scale mold keeps mountains and hills only
+  for (const biome of pack.biomes) biome.iconsDensity = Math.round(biome.iconsDensity * icons);
   options.app.performance.viewportRedraw = "settled"; // redraw labels and relief once a zoom ends, not on every frame
-  if (mold.owners && mold.nations?.length) createNations(mold);
+  if (mold.owners && mold.nations?.length) {
+    createNations(mold);
+    tierNames();
+  }
   if (mold.world) {
     const { id, frame, year, plane } = mold.world;
     options.map.geor = { id, name: mold.name, frame, year, plane, origin: Array.from(pack.cells.state), applied: [] };
