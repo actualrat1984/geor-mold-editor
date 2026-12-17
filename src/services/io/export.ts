@@ -374,7 +374,7 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     region
   } = config;
   const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
-  MapGLLayers.prepareExport(cloneEl); // Ge'or: exports keep the SVG paths, not the GPU images
+  MapGLLayers.prepareExport(cloneEl); // Ge'or: exports show the SVG layers the GPU draws on screen
   restoreOceanVectors(cloneEl);
   restoreFeatureMaskBounds(cloneEl);
   cloneEl.id = "fantasyMap";

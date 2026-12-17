@@ -257,17 +257,15 @@ export class LayersRegistry<Id extends string = string> {
 
   /** write visibility, dropping the style attribute when it carries nothing else: keeps the saved svg clean */
   private setVisible(element: SVGGElement, visible: boolean): void {
+    MapGLLayers.request(); // Ge'or: the GPU ground follows layer toggles
     element.style.display = visible ? "" : "none";
     if (!element.getAttribute("style")) element.removeAttribute("style");
   }
 }
 
-/** Ge'or: draw the SVG as before (hidden while the GPU paints), keep the current GPU image until a new one replaces it */
-function withGL(layer: Layer, holder: string, draw: (layer: Layer) => void): void {
-  const element = document.getElementById(holder);
-  const images = element ? [...element.querySelectorAll(":scope > image[data-geor-gl]")] : [];
+/** Ge'or: draw the SVG as before (hidden while the GPU draws the layer), then let the GPU layer read the new data */
+function withGL(layer: Layer, draw: (layer: Layer) => unknown): void {
   draw(layer);
-  if (element?.isConnected) element.append(...images);
   MapGLLayers.drawn();
 }
 
@@ -298,7 +296,7 @@ const mapLayers = [
     keepContent: true,
     draw: drawLakes
   }),
-  new Layer({ id: "biomes", parent: "viewbox", draw: layer => withGL(layer, "biomes", drawBiomes) }),
+  new Layer({ id: "biomes", parent: "viewbox", draw: layer => withGL(layer, drawBiomes) }),
   new Layer({
     id: "cells",
     parent: "viewbox",
@@ -322,7 +320,7 @@ const mapLayers = [
     id: "relief",
     parent: "viewbox",
     icons: getReliefIconSets,
-    draw: layer => withGL(layer, "relief", drawRelief),
+    draw: layer => withGL(layer, drawRelief),
     erase: removeRelief
   }),
   new Layer({ id: "religions", parent: "viewbox", draw: drawReligions }),
@@ -331,7 +329,7 @@ const mapLayers = [
     id: "states",
     parent: "viewbox",
     children: ["statesBody", "statesHalo"].map(id => ({ id, tag: "g" })),
-    draw: layer => withGL(layer, "statesBody", drawStates)
+    draw: layer => withGL(layer, drawStates)
   }),
   new Layer({ id: "provinces", parent: "viewbox", draw: drawProvinces }),
   new Layer({ id: "zones", parent: "viewbox", draw: drawZones }),
@@ -339,7 +337,7 @@ const mapLayers = [
     id: "borders",
     parent: "viewbox",
     children: ["stateBorders", "provinceBorders"].map(id => ({ id, tag: "g" })),
-    draw: layer => withGL(layer, "borders", drawBorders)
+    draw: layer => withGL(layer, drawBorders)
   }),
   new Layer({
     id: "routes",

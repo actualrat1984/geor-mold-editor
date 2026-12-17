@@ -1,3 +1,4 @@
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import type { IconSetId } from "@/model/icon-sets";
 import { Icons } from "@/model/icons";
 import type { ReliefIcon } from "@/model/physical/relief-generator";
@@ -86,6 +87,7 @@ function reconcileRelief({ root, bounds }: ViewportRenderContext): void {
   const terrain = Layers.get("relief").find(root);
   if (!terrain) return;
   if (!scene.valid || !Layers.isOn("relief")) return void terrain.replaceChildren();
+  if (root === document && MapGLLayers.active) return void terrain.replaceChildren(); // Ge'or: the GPU draws them
 
   const shapes = root === document ? scene.values() : buildShapes(); // an export takes the data and style as they are now
   const visible: ReliefShape[] = [];
@@ -96,17 +98,14 @@ function reconcileRelief({ root, bounds }: ViewportRenderContext): void {
 
   const elements = new Map<string, Element>();
   for (const child of Array.from(terrain.children)) {
-    if (child.hasAttribute("data-geor-gl")) continue; // Ge'or: the bitmap of the icons stays
     const id = child.getAttribute("data-id");
     if (id !== null && visibleIds.has(id)) elements.set(id, child);
     else child.remove();
   }
 
   if (!elements.size) {
-    const bitmaps = [...terrain.querySelectorAll(":scope > image[data-geor-gl]")];
     terrain.innerHTML = getMarkup(visible); // nothing kept: one parse
     remember(terrain.children, visible);
-    terrain.prepend(...bitmaps);
     return;
   }
 

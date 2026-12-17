@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/geor/gl/map-gl", () => ({ MapGLLayers: { request: vi.fn() } })); // Ge'or: the GPU layers have their own tests
+vi.mock("@/geor/gl/map-gl", () => ({ MapGLLayers: { request: vi.fn(), drawNow: vi.fn() } })); // Ge'or: the GPU layers have their own tests
 vi.mock("@/renderers/layers", async () => ({
   Layers: { ...(await import("@/renderers/layers.testing")).layerLookup, draw: vi.fn() }
 }));

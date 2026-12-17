@@ -60,6 +60,7 @@ function handleZoomPerFrame(): void {
     "transform",
     `translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`
   );
+  MapGLLayers.drawNow(); // Ge'or: the GPU ground follows the camera in the same frame
   updateFeatureMaskBounds();
 
   if (didScaleChange) {
@@ -155,7 +156,7 @@ export function invokeActiveZooming(): void {
   updateFeatureMaskBounds();
   applyZoomSizes();
   applyBorderSizes(); // Ge'or: borders keep their on-screen width
-  MapGLLayers.request(); // Ge'or: the GPU layers repaint the settled view
+  MapGLLayers.request();
   ViewportLayers.renderNow();
 
   if (!options.app.mode && options.app.performance.stateHalos) {

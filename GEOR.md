@@ -27,20 +27,20 @@ the whole 300k-cell planet (down from ~25 s / ~40 s). Trees and grass show at 20
 layer starts off, `stateHalos` auto-disables on large molds (`> 80` nations or `> 100,000` cells), and labels and relief
 redraw once a zoom settles (the "speed" performance preset, now the default), keeping panning smooth.
 
-## GPU map layers
+## GPU map ground
 
-Biomes, relief icons, state fills and state/province borders are painted by the GPU from the map data instead of by
-the browser from SVG paths (`src/geor/gl/map-gl.ts`). Cells are triangles in WebGL2 with each cell's state, province and
-biome in a data texture; borders come from comparing neighbouring pixels, so they stay crisp and one width at any zoom;
-relief symbols are rasterized once per size and stamped onto a canvas. Each settled view renders the visible area
-(with a margin) into an `<image>` inside its layer, so layers keep their order, opacity and toggles, and a gesture only
-scales the images. The SVG paths stay in the DOM, hidden, for the editors, and exports strip the images and show the
-paths again.
+The ground of the map (ocean with depth shading, land, biomes, relief icons, state fills, state and province borders)
+is drawn by the GPU on a WebGL2 canvas under the SVG map, every camera frame, straight from the map data
+(`src/geor/gl/map-gl.ts`). Cells are triangles reading state, province, biome and height from a data texture; borders
+come from comparing neighbouring pixels, so they stay crisp and one width at any zoom; relief is one instanced draw
+from a texture holding each symbol once. Its cost depends on screen pixels, not on the number of cells. Rivers,
+lakes, coastlines, names, burgs and markers stay SVG on top. The SVG layers the canvas replaces stay in the DOM,
+hidden, for the editors; exports show them again.
 
-On a 136,000-cell mold this cut main-thread work while panning from 0.52 s to 0.22 s and while zooming from 1.7 s to
-0.5 s; most of the old cost was the 5,000 relief icons. The work moves to a short repaint when the view settles.
-Relief icons cannot be clicked one by one while the GPU layers are on. Without WebGL2, or with
-`localStorage.setItem("geor-gl", "off")`, the editor paints SVG as before.
+On your GPU (GTX 1050 Ti, headless Chromium with GPU rasterization) a 136,000-cell mold needs 0.18 s of main-thread
+work while panning instead of 0.67 s, 0.24 s while zooming instead of 0.84 s, and no image loading after a gesture.
+A WebGL emulated on the CPU (SwiftShader, llvmpipe) is refused and the editor paints SVG as before, as it does without
+WebGL2 or with `localStorage.setItem("geor-gl", "off")`. Relief icons cannot be clicked one by one while it is on.
 
 ## Names and borders on every map
 
@@ -75,7 +75,7 @@ it in the same folder as `Geor-Atlas-*.html`. `npm run dev` still runs the norma
 - Small hooks marked `Ge'or` in `heightmap-generator.ts` (mold heights), `generation-pipeline.ts` (last step),
   `options-model.ts` (cell count, latitude, default performance preset), `draw-burg-icons.ts` (placeholder capitals), `labels-renderer.ts`, `draw-borders.ts`, `zoom.ts`, `labels-generator.ts` and `default-styles.json` (names and borders above), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
   and `shell.ts` (`warnIfServerless` allows the offline file).
-- `src/geor/gl/map-gl.ts` (GPU map layers), hooked in `layers.ts`, `zoom.ts`, `style-writer.ts`, `export.ts` and `draw-relief-icons.ts`.
+- `src/geor/gl/map-gl.ts` (GPU map ground), hooked in `layers.ts`, `zoom.ts`, `style-writer.ts`, `export.ts` and `draw-relief-icons.ts`.
 - `vite.config.ts` (`--mode offline`) and `scripts/build-offline.mjs`.
 
 Keep the hooks small so upstream releases merge cleanly: `git fetch upstream && git merge upstream/master`.
