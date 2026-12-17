@@ -102,7 +102,7 @@ describe("Ge'or molds", () => {
     }
   });
 
-  it("enables landSubdivision=2 on ocean-heavy molds and subdivides land deterministically in Pack.generate()", () => {
+  it("splits land in every mold (3 for the planet) and subdivides land deterministically in Pack.generate()", () => {
     const oceanMold: Mold = {
       name: "OceanWorld",
       source: "atlas",
@@ -112,7 +112,8 @@ describe("Ge'or molds", () => {
     };
     expect(Molds.landShare(oceanMold)).toBeCloseTo(0.2);
     expect(Molds.landSubdivision(oceanMold)).toBe(2);
-    expect(Molds.landSubdivision({ ...oceanMold, land: new Uint8Array(5000).fill(1) })).toBeUndefined();
+    expect(Molds.landSubdivision({ ...oceanMold, land: new Uint8Array(5000).fill(1) })).toBe(2);
+    expect(Molds.landSubdivision({ ...oceanMold, points: 300_000 })).toBe(3);
 
     const prevGrid = globalThis.grid;
     const prevPack = globalThis.pack;
@@ -133,7 +134,7 @@ describe("Ge'or molds", () => {
       options.map.graph.landSubdivision = 2;
       Pack.generate();
       const subdividedPointsA = pack.cells.p.map(([x, y]) => [x, y]);
-      expect(subdividedPointsA.length).toBeGreaterThan(baseCount * 2);
+      expect(subdividedPointsA.length).toBeGreaterThan(baseCount * 3); // 2×2 per land cell
 
       Pack.generate();
       expect(pack.cells.p).toEqual(subdividedPointsA);

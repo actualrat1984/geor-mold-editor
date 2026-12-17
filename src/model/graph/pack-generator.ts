@@ -21,8 +21,26 @@ class PackModule {
     const splitDistance =
       Lattice.getSteps(sampling, spacing).neighborDistance * (1 + (DEFAULT_JITTER - options.map.graph.jitter));
     const splitDistance2 = splitDistance ** 2;
-    const splitLand = (options.map.graph.landSubdivision ?? 1) > 1;
-    const minLandSplit2 = (spacing * 0.45) ** 2;
+    // Ge'or: a mold splits every land grid cell into side × side jittered cells; heights lean towards the nearest grid
+    // neighbours so dense land slopes and drains instead of forming flat terraces
+    const side = Math.max(1, Math.min(3, Math.round(options.map.graph.landSubdivision ?? 1)));
+    const splitLand = side > 1;
+    const { width: mapWidth, height: mapHeight } = options.map.graph;
+    const seen = new Set<number>();
+    const jitter = (n: number) => {
+      const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453; // a fixed hash: the same map gets the same cells
+      return v - Math.floor(v) - 0.5;
+    };
+    const interpolate = (cell: number, px: number, py: number): number => {
+      let sum = 0;
+      let weights = 0;
+      for (const j of [cell, ...gridCells.c[cell]]) {
+        const w = 1 / ((points[j][0] - px) ** 2 + (points[j][1] - py) ** 2 + 1e-3);
+        sum += gridCells.h[j] * w;
+        weights += w;
+      }
+      return Math.max(SEA_LEVEL, Math.min(100, Math.round(sum / weights)));
+    };
 
     const addNewPoint = (gridCellId: number, x: number, y: number, height: number) => {
       newCells.p.push([x, y]);
@@ -38,6 +56,22 @@ class PackModule {
       if (type === -2 && (i % 4 === 0 || features[gridCells.f[i]].type === "lake")) continue; // exclude non-coastal lake points
 
       const [x, y] = points[i];
+      if (splitLand && height >= SEA_LEVEL) {
+        const step = spacing / side;
+        for (let a = 0; a < side; a++) {
+          for (let b = 0; b < side; b++) {
+            const sub = i * 16 + a * 4 + b;
+            const px = rn(x + (a + 0.5 - side / 2) * step + jitter(sub) * step * 0.6, 2);
+            const py = rn(y + (b + 0.5 - side / 2) * step + jitter(sub + 0.5) * step * 0.6, 2);
+            if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue; // the map edge is left to the grid
+            const key = px * 1e6 + py;
+            if (seen.has(key)) continue; // Voronoi needs distinct points
+            seen.add(key);
+            addNewPoint(i, px, py, interpolate(i, px, py));
+          }
+        }
+        continue; // a split land cell needs no coastal midpoints
+      }
       addNewPoint(i, x, y, height);
 
       // add additional points for cells along coast
@@ -51,17 +85,6 @@ class PackModule {
           const dist2 = (y - points[e][1]) ** 2 + (x - points[e][0]) ** 2;
           if (dist2 < splitDistance2) continue; // too close to each other
           addNewPoint(i, rn((x + points[e][0]) / 2, 1), rn((y + points[e][1]) / 2, 1), height);
-        }
-      }
-
-      // Ge'or: denser land for ocean-heavy molds — split land-to-land edges deterministically
-      if (splitLand && height >= SEA_LEVEL && !gridCells.b[i]) {
-        for (const e of gridCells.c[i]) {
-          if (i > e || gridCells.h[e] < SEA_LEVEL) continue;
-          const dist2 = (y - points[e][1]) ** 2 + (x - points[e][0]) ** 2;
-          if (dist2 < minLandSplit2) continue;
-          const midH = Math.max(SEA_LEVEL, Math.round((height + gridCells.h[e]) / 2));
-          addNewPoint(i, rn((x + points[e][0]) / 2, 2), rn((y + points[e][1]) / 2, 2), midH);
         }
       }
     }

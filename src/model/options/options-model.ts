@@ -272,7 +272,9 @@ class OptionsModel {
       : Pins.rolls("points")
         ? DEFAULT_DENSITY
         : Pins.valueOr("points", graph.density);
-    generation.resolveDepressionsSteps = Pins.valueOr("resolveDepressionsSteps", generation.resolveDepressionsSteps);
+    generation.resolveDepressionsSteps = Molds.active
+      ? Math.max(1000, generation.resolveDepressionsSteps) // Ge'or: split land has more cells to drain
+      : Pins.valueOr("resolveDepressionsSteps", generation.resolveDepressionsSteps);
     generation.lakeElevationLimit = Pins.valueOr("lakeElevationLimit", generation.lakeElevationLimit);
     generation.geography = Molds.active
       ? Molds.geography(Molds.active) // Ge'or: a mold keeps its place on the planet

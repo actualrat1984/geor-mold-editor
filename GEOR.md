@@ -42,6 +42,10 @@ work while panning instead of 0.67 s, 0.24 s while zooming instead of 0.84 s, an
 A WebGL emulated on the CPU (SwiftShader, llvmpipe) is refused and the editor paints SVG as before, as it does without
 WebGL2 or with `localStorage.setItem("geor-gl", "off")`. Relief icons cannot be clicked one by one while it is on.
 
+### Dense land in every mold
+
+Every mold splits each land grid cell into side × side packed cells (2×2 for a region, 3×3 for the planet; `Molds.landSubdivision`, kept in `map.graph.landSubdivision`). Sub-cells get a fixed jitter (the same map always gets the same cells) and heights interpolated from the neighbouring grid cells, so dense land slopes and drains; rivers take each cell's rain in proportion to its area. On a GTX 1050 Ti: Grimmel 568,717 cells (from 146,755) in 13 s, the planet 607,419 land cells (from about 110,000) in under 10 s, with zoom and pan costing the same as before (about 0.09 s and 0.12 s of main-thread work).
+
 ## Names and borders on every map
 
 These apply to every map the editor opens, not only molds:
