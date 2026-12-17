@@ -1,4 +1,5 @@
 // Global layers registry: owns layers list, order, and svg skeleton
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import { Icons } from "@/model/icons";
 import { drawBiomes } from "@/renderers/draw-biomes";
 import { drawBorders } from "@/renderers/draw-borders";
@@ -261,6 +262,15 @@ export class LayersRegistry<Id extends string = string> {
   }
 }
 
+/** Ge'or: draw the SVG as before (hidden while the GPU paints), keep the current GPU image until a new one replaces it */
+function withGL(layer: Layer, holder: string, draw: (layer: Layer) => void): void {
+  const element = document.getElementById(holder);
+  const images = element ? [...element.querySelectorAll(":scope > image[data-geor-gl]")] : [];
+  draw(layer);
+  if (element?.isConnected) element.append(...images);
+  MapGLLayers.drawn();
+}
+
 // this order is the z-order, the init order and the draw order
 const mapLayers = [
   new Layer({
@@ -288,7 +298,7 @@ const mapLayers = [
     keepContent: true,
     draw: drawLakes
   }),
-  new Layer({ id: "biomes", parent: "viewbox", draw: drawBiomes }),
+  new Layer({ id: "biomes", parent: "viewbox", draw: layer => withGL(layer, "biomes", drawBiomes) }),
   new Layer({
     id: "cells",
     parent: "viewbox",
@@ -312,7 +322,7 @@ const mapLayers = [
     id: "relief",
     parent: "viewbox",
     icons: getReliefIconSets,
-    draw: drawRelief,
+    draw: layer => withGL(layer, "relief", drawRelief),
     erase: removeRelief
   }),
   new Layer({ id: "religions", parent: "viewbox", draw: drawReligions }),
@@ -321,7 +331,7 @@ const mapLayers = [
     id: "states",
     parent: "viewbox",
     children: ["statesBody", "statesHalo"].map(id => ({ id, tag: "g" })),
-    draw: drawStates
+    draw: layer => withGL(layer, "statesBody", drawStates)
   }),
   new Layer({ id: "provinces", parent: "viewbox", draw: drawProvinces }),
   new Layer({ id: "zones", parent: "viewbox", draw: drawZones }),
@@ -329,7 +339,7 @@ const mapLayers = [
     id: "borders",
     parent: "viewbox",
     children: ["stateBorders", "provinceBorders"].map(id => ({ id, tag: "g" })),
-    draw: drawBorders
+    draw: layer => withGL(layer, "borders", drawBorders)
   }),
   new Layer({
     id: "routes",

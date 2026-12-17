@@ -1,5 +1,6 @@
 import type { Selection } from "d3";
 import { select } from "d3";
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import { Grid } from "@/model/graph/grid-generator";
 import { type IconSetId, IconSets } from "@/model/icon-sets";
 import { Icons } from "@/model/icons";
@@ -373,6 +374,7 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     region
   } = config;
   const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
+  MapGLLayers.prepareExport(cloneEl); // Ge'or: exports keep the SVG paths, not the GPU images
   restoreOceanVectors(cloneEl);
   restoreFeatureMaskBounds(cloneEl);
   cloneEl.id = "fantasyMap";

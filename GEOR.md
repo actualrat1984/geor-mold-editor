@@ -25,6 +25,21 @@ borders can be drawn at county scale. Generating takes longer: about 25 s for a 
 planet. Trees and grass show at 20% density (none on the planet), the ice layer starts off, and labels and relief
 redraw once a zoom settles (the "speed" performance preset, now the default), which keeps panning smooth.
 
+## GPU map layers
+
+Biomes, relief icons, state fills and state/province borders are painted by the GPU from the map data instead of by
+the browser from SVG paths (`src/geor/gl/map-gl.ts`). Cells are triangles in WebGL2 with each cell's state, province and
+biome in a data texture; borders come from comparing neighbouring pixels, so they stay crisp and one width at any zoom;
+relief symbols are rasterized once per size and stamped onto a canvas. Each settled view renders the visible area
+(with a margin) into an `<image>` inside its layer, so layers keep their order, opacity and toggles, and a gesture only
+scales the images. The SVG paths stay in the DOM, hidden, for the editors, and exports strip the images and show the
+paths again.
+
+On a 136,000-cell mold this cut main-thread work while panning from 0.52 s to 0.22 s and while zooming from 1.7 s to
+0.5 s; most of the old cost was the 5,000 relief icons. The work moves to a short repaint when the view settles.
+Relief icons cannot be clicked one by one while the GPU layers are on. Without WebGL2, or with
+`localStorage.setItem("geor-gl", "off")`, the editor paints SVG as before.
+
 ## Names and borders on every map
 
 These apply to every map the editor opens, not only molds:
@@ -58,6 +73,7 @@ it in the same folder as `Geor-Atlas-*.html`. `npm run dev` still runs the norma
 - Small hooks marked `Ge'or` in `heightmap-generator.ts` (mold heights), `generation-pipeline.ts` (last step),
   `options-model.ts` (cell count, latitude, default performance preset), `draw-burg-icons.ts` (placeholder capitals), `labels-renderer.ts`, `draw-borders.ts`, `zoom.ts`, `labels-generator.ts` and `default-styles.json` (names and borders above), `options-schema.ts` (`map.geor`), `lifecycle.ts`, `options-panel.ts`, `shell.ts`, `index.html` (buttons)
   and `shell.ts` (`warnIfServerless` allows the offline file).
+- `src/geor/gl/map-gl.ts` (GPU map layers), hooked in `layers.ts`, `zoom.ts`, `style-writer.ts`, `export.ts` and `draw-relief-icons.ts`.
 - `vite.config.ts` (`--mode offline`) and `scripts/build-offline.mjs`.
 
 Keep the hooks small so upstream releases merge cleanly: `git fetch upstream && git merge upstream/master`.

@@ -1,4 +1,5 @@
 import { type D3ZoomEvent, interpolateZoom, select, type ZoomView, zoom, zoomIdentity, zoomTransform } from "d3";
+import { MapGLLayers } from "@/geor/gl/map-gl";
 import { applyBorderSizes } from "@/renderers/border-sizes";
 import { Layers } from "@/renderers/layers";
 import { setViewportTransform, viewport, ZOOMED_LAYERS, zoomFontSize } from "@/renderers/viewport/viewport";
@@ -154,6 +155,7 @@ export function invokeActiveZooming(): void {
   updateFeatureMaskBounds();
   applyZoomSizes();
   applyBorderSizes(); // Ge'or: borders keep their on-screen width
+  MapGLLayers.request(); // Ge'or: the GPU layers repaint the settled view
   ViewportLayers.renderNow();
 
   if (!options.app.mode && options.app.performance.stateHalos) {

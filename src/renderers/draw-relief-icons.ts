@@ -15,7 +15,7 @@ import { log } from "@/utils/logger";
 import { escapeHtml } from "@/utils/string-utils";
 
 /** an icon as drawn: `id` is its index in `pack.relief`, the box is the drawn one */
-interface ReliefShape extends Box {
+export interface ReliefShape extends Box {
   id: string;
   href: string;
   x: number;
@@ -50,6 +50,9 @@ export const redrawRelief = (): void => {
     Layers.draw("relief");
   });
 };
+
+/** Ge'or: the icons as drawn, for the bitmap painter in geor/gl/map-gl.ts */
+export const getReliefShapes = (): readonly ReliefShape[] => (scene.valid ? [...scene.values()] : []);
 
 /** the icon a rendered `<use>` stands for: `data-id` is its index in `pack.relief` as of the last draw */
 export const getReliefIcon = (dataId: string): ReliefIcon | undefined => pack.relief?.[Number(dataId)];
@@ -93,14 +96,17 @@ function reconcileRelief({ root, bounds }: ViewportRenderContext): void {
 
   const elements = new Map<string, Element>();
   for (const child of Array.from(terrain.children)) {
+    if (child.hasAttribute("data-geor-gl")) continue; // Ge'or: the bitmap of the icons stays
     const id = child.getAttribute("data-id");
     if (id !== null && visibleIds.has(id)) elements.set(id, child);
     else child.remove();
   }
 
   if (!elements.size) {
+    const bitmaps = [...terrain.querySelectorAll(":scope > image[data-geor-gl]")];
     terrain.innerHTML = getMarkup(visible); // nothing kept: one parse
     remember(terrain.children, visible);
+    terrain.prepend(...bitmaps);
     return;
   }
 
