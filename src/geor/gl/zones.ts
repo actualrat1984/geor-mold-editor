@@ -1,7 +1,7 @@
 import type { Point } from "@/types/global";
 
-export const ZONE_COLS = 64;
-export const ZONE_ROWS = 32;
+export const ZONE_COLS = 128;
+export const ZONE_ROWS = 64;
 export const ZONE_COUNT = ZONE_COLS * ZONE_ROWS;
 export interface Zone {
   first: number;

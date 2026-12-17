@@ -15,9 +15,9 @@ import { boxSideAt, type DetailBox } from "./detail";
 
 export { boxSideAt, type DetailBox };
 
-const MAX_SIDE = 48;
-const MAX_CELLS = 3_000_000; // past this the browser runs short of memory while rebuilding
-const TARGETS_KM = [16, 8, 4, 2, 1];
+const MAX_SIDE = 160;
+const MAX_CELLS = 4_000_000; // past this the browser runs short of memory while rebuilding
+const TARGETS_KM = [16, 8, 4, 2, 1, 0.5, 0.25];
 
 let overlay: HTMLDivElement | null = null;
 
@@ -118,34 +118,44 @@ function askSize(box: [number, number, number, number]): void {
     if (!choices.has(side)) choices.set(side, estimateAdded(box, side));
   }
   const usable = [...choices].filter(([, added]) => added > 0);
-  if (!usable.length) {
+  if (!usable.length && !options.map.graph.refine?.length) {
     toast("No land in the box, or it is already at the finest detail", "info");
     return;
   }
   const total = pack.cells.i.length;
   const form = document.createElement("div");
-  form.innerHTML = /* html */ `<p style="margin-top:0">Land in the box gets finer cells. Nations, rivers and your edits are kept.</p>
+  form.innerHTML = usable.length
+    ? /* html */ `<p style="margin-top:0">Land in the box gets finer cells. Nations, rivers and your edits are kept.</p>
     <label>Cell size <select id="georDetailSide">${usable
-      .map(
-        ([side, added], k) =>
-          `<option value="${side}" ${k === Math.min(1, usable.length - 1) ? "selected" : ""} ${total + added > MAX_CELLS ? "disabled" : ""}>about ${Math.round(spacing / side)} ${unit} (+${added.toLocaleString()} cells)</option>`
-      )
+      .map(([side, added], k) => {
+        const cellKm = spacing / side;
+        const sizeLabel =
+          cellKm < 1 && unit === "km"
+            ? `${Math.round(cellKm * 1000)} m`
+            : `${cellKm < 1 ? cellKm.toFixed(2) : Math.round(cellKm)} ${unit}`;
+        return `<option value="${side}" ${k === Math.min(1, usable.length - 1) ? "selected" : ""} ${total + added > MAX_CELLS ? "disabled" : ""}>about ${sizeLabel} (+${added.toLocaleString()} cells)</option>`;
+      })
       .join("")}</select></label>
-    <p style="opacity:.75;font-size:.9em">The map has ${total.toLocaleString()} cells. Save it first if you may want it back as it is.</p>`;
+    <p style="opacity:.75;font-size:.9em">The map has ${total.toLocaleString()} cells. Save it first if you may want it back as it is.</p>`
+    : /* html */ `<p style="margin-top:0">This area is already at the finest detail (${total.toLocaleString()} cells total).</p>`;
   Dialog.message({
     id: "georDetail",
     title: "Add detail",
     width: "26em",
     message: form,
     buttons: [
-      {
-        label: "Add detail",
-        onClick: () => {
-          const side = Number(ensureEl<HTMLSelectElement>("georDetailSide").value);
-          toast("Adding detail…", "info");
-          setTimeout(() => addDetail(box, side), 30); // let the toast paint
-        }
-      },
+      ...(usable.length
+        ? [
+            {
+              label: "Add detail",
+              onClick: () => {
+                const side = Number(ensureEl<HTMLSelectElement>("georDetailSide").value);
+                toast("Adding detail…", "info");
+                setTimeout(() => addDetail(box, side), 30); // let the toast paint
+              }
+            }
+          ]
+        : []),
       ...(options.map.graph.refine?.length
         ? [
             {
@@ -190,7 +200,7 @@ export function startDetailTool(): void {
   rect.style.cssText =
     "position:absolute;border:2px dashed #fff;background:#fff3;box-shadow:0 0 0 1px #0008;display:none";
   overlay.append(rect);
-  if (viewport.scale >= 10) {
+  if (viewport.scale >= 4) {
     const viewBtn = document.createElement("button");
     viewBtn.id = "georDetailView";
     viewBtn.textContent = "Refine current view";

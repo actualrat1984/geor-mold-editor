@@ -123,7 +123,7 @@ class OptionsModel {
         onLoad: "random",
         debug: [],
         language: "",
-        zoomExtent: { min: 1, max: 400 }, // Ge'or: fine molds need deeper zoom than 60 for county detail
+        zoomExtent: { min: 1, max: 2000 }, // Ge'or: fine molds need deeper zoom for county/town detail
         viewport: null,
         autosave: { interval: 15, remind: true },
         ui: {
@@ -243,12 +243,9 @@ class OptionsModel {
 
     options = parseSections<OptionsData>(optionsSchema, this.getDefaultOptions(), source, "Options.restore");
     delete options.map.viewOnly; // kept by earlier versions
-    const zoomUpgradeKey = "geor-zoom-upgraded-400";
-    if (
-      (options.app.zoomExtent.max === 20 || options.app.zoomExtent.max === 60) &&
-      !localStorage.getItem(zoomUpgradeKey)
-    ) {
-      options.app.zoomExtent.max = 400; // Ge'or: upgrade old default ceilings once; keep any limit the owner picks
+    const zoomUpgradeKey = "geor-zoom-upgraded-2000";
+    if ([20, 50, 60, 200, 400].includes(options.app.zoomExtent.max) && !localStorage.getItem(zoomUpgradeKey)) {
+      options.app.zoomExtent.max = 2000; // Ge'or: upgrade old default/capped ceilings once; keep any custom limit
       localStorage.setItem(zoomUpgradeKey, "1");
     }
     this.repairSets();
@@ -337,6 +334,15 @@ class OptionsModel {
     const points = Molds.active ? Molds.points(Molds.active) : getPointsNumber(density); // Ge'or: molds pass the slider's range
     const landSubdivision = Molds.active ? Molds.landSubdivision(Molds.active) : undefined;
     map.graph = { width, height, points, sampling, jitter, ...(landSubdivision ? { landSubdivision } : {}) };
+    if (Molds.active?.refine?.length) {
+      map.graph.refine = Molds.active.refine.map(([l, t, r, b, side]) => [
+        l * width,
+        t * height,
+        r * width,
+        b * height,
+        side
+      ]);
+    }
     if (Molds.active) map.graph.detail = planDetail(Molds.active); // Ge'or: fine cells at source borders
     map.cultures.set = cultures.set;
     options.map = map;

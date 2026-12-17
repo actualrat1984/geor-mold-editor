@@ -223,6 +223,12 @@ export function listenToAtlas(): void {
     if (world) mold.world = world;
     const points = Number(data.mold.points);
     if (Number.isFinite(points) && points > 0) mold.points = points;
+    if (Array.isArray(data.mold.refine)) {
+      mold.refine = data.mold.refine.filter(
+        (b): b is [number, number, number, number, number] =>
+          Array.isArray(b) && b.length === 5 && b.every(n => Number.isFinite(n))
+      );
+    }
     if (owners && Array.isArray(nations)) {
       mold.owners = owners instanceof Uint16Array ? owners : Uint16Array.from(owners);
       mold.nations = nations.map(n => ({

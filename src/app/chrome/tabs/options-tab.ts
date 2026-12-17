@@ -487,8 +487,8 @@ const TEMPLATE = /* html */ `
           class="paired"
           type="number"
           min="1"
-          max="50"
-          value="20"
+          max="2000"
+          value="2000"
         />
       </td>
       <td>
@@ -854,8 +854,8 @@ function changeZoomExtent(value: string): void {
   const maxInput = optionInput("zoomExtentMax");
   if (+minInput.value > +maxInput.value) [minInput.value, maxInput.value] = [maxInput.value, minInput.value];
 
-  setZoomExtentPreference(Math.max(+minInput.value, 0.01), Math.min(+maxInput.value, 200));
-  setMapZoom(minmax(+value, 0.01, 200));
+  setZoomExtentPreference(Math.max(+minInput.value, 0.01), Math.min(+maxInput.value, 2000));
+  setMapZoom(minmax(+value, 0.01, 2000));
 }
 
 /**
