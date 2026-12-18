@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { awaitAtlasMold, moldSeed } from "./atlas-handoff";
+import { awaitAtlasMold, georRegion, moldSeed } from "./atlas-handoff";
 
 type Listener = (event: MessageEvent) => void;
 
@@ -71,5 +71,15 @@ describe("start-up from the atlas", () => {
     vi.advanceTimersByTime(1000);
     expect(await waiting).toBeNull();
     expect(atlas.listeners.size).toBe(0);
+  });
+});
+
+describe("regions of saved maps", () => {
+  it("name a mold's plane and frame, the same for the mold and the map made from it", () => {
+    const world = { id: "a", frame: [0, 0, 8000, 4000], year: 597, plane: "surface" };
+    expect(georRegion(world)).toBe("surface:0,0,8000,4000");
+    expect(georRegion({ ...world, frame: [0.0004, 0, 8000, 4000] })).toBe(georRegion(world)); // float noise
+    expect(georRegion({ ...world, frame: [10, 0, 8000, 4000] })).not.toBe(georRegion(world));
+    expect(georRegion(undefined)).toBeUndefined();
   });
 });

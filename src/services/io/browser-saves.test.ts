@@ -88,3 +88,11 @@ it("removes a save and ignores unknown keys", async () => {
   expect(await BrowserSaves.list()).toEqual([]);
   expect(await BrowserSaves.read("fmg-custom-icons")).toBeNull();
 });
+
+it("keeps the atlas region a mold map covers, to offer its save when the atlas sends that mold again", async () => {
+  await BrowserSaves.writeQuick({ ...snapshot(1), name: "Ge’or", region: "surface:0,0,8000,4000" });
+  await autosave(2);
+  const [auto, quick] = await BrowserSaves.list();
+  expect(quick.region).toBe("surface:0,0,8000,4000");
+  expect(auto.region).toBeUndefined();
+});

@@ -11,6 +11,7 @@ export interface MapSnapshot {
   name: string;
   mapId: number;
   version: string;
+  region?: string; // Ge'or: the atlas region a mold map covers (georRegion)
   data: string;
 }
 
@@ -20,6 +21,7 @@ export interface BrowserSave {
   name: string;
   mapId: number;
   version: string;
+  region?: string;
   savedAt: number; // 0 for a save made before the slots
   size: number;
 }

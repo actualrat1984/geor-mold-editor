@@ -8,7 +8,7 @@ import { Controllers } from "@/controllers";
 import { getPointsNumber } from "@/data/graph-density";
 import { awaitAtlasMold, moldSeed } from "@/geor/atlas-handoff";
 import { Molds } from "@/geor/mold";
-import { listenToAtlas } from "@/geor/mold-dialog";
+import { buildAtlasMoldOnLoad, listenToAtlas, offerSavedWorld } from "@/geor/mold-dialog";
 import { GenerationPipeline } from "@/model/generation-pipeline";
 import { Icons } from "@/model/icons";
 import { mapHistory, registerMap } from "@/model/map-history";
@@ -61,8 +61,9 @@ export async function boot(): Promise<void> {
       // Ge'or: opened by the atlas, build its mold first, not a random map the mold then replaces
       const mold = await awaitAtlasMold();
       if (mold) {
-        Molds.set(mold);
-        await generateMapOnLoad({ ...Molds.mapSize(mold), seed: moldSeed(mold) }, false);
+        const build = () =>
+          buildAtlasMoldOnLoad(mold, () => generateMapOnLoad({ ...Molds.mapSize(mold), seed: moldSeed(mold) }, false));
+        await offerSavedWorld(mold, build, false); // a region saved before may be reopened instead
       } else await checkLoadParameters();
     } finally {
       hideLoading(); // the splash covers the app until the map is drawn

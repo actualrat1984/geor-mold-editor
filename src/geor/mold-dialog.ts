@@ -1,10 +1,14 @@
 // Ge'or: the "Import mold" and "Generate mold" windows, and the hand-off from the Ge'or atlas
 
 import { regenerateMap } from "@/app/lifecycle";
+import { hideLoading, showLoading } from "@/app/loading";
+import { Services } from "@/services";
+import type { BrowserSave } from "@/services/io/browser-saves";
 import { Dialog } from "@/ui/dialog/dialog";
 import { toast } from "@/ui/toasts";
 import { ensureEl } from "@/utils/node-utils";
-import { fromOpener, moldFromAtlas, moldSeed, newAtlasMold, tellAtlasReady } from "./atlas-handoff";
+import { escapeHtml } from "@/utils/string-utils";
+import { fromOpener, georRegion, moldFromAtlas, moldSeed, newAtlasMold, tellAtlasReady } from "./atlas-handoff";
 import {
   cleanMask,
   DEFAULT_MASK_SETTINGS,
@@ -202,7 +206,76 @@ export function listenToAtlas(): void {
     if (!sent) return;
     const mold = moldFromAtlas(sent);
     if (!mold) return toast("The atlas sent an unreadable mold", "error");
-    openMold(mold, false);
+    void offerSavedWorld(mold, () => openMold(mold, false), true);
   });
   tellAtlasReady();
+}
+
+/** Saves in this browser of the region a mold covers, newest first. Saves made before regions were kept match by name */
+export async function savesOfMold(mold: Mold): Promise<BrowserSave[]> {
+  const region = georRegion(mold.world);
+  const saves = await Services.BrowserSaves.list();
+  return saves.filter(save => (save.region ? save.region === region : !!save.name && save.name === mold.name));
+}
+
+/**
+ * A mold of a region saved here before: Generate mold builds a fresh map, so offer the save first (its economy,
+ * armies and edits), a .map file, or the fresh build; with a map already open, keeping it too.
+ * Without a save the mold is built at once.
+ */
+export async function offerSavedWorld(mold: Mold, build: () => unknown, current: boolean): Promise<void> {
+  const saves = await savesOfMold(mold).catch(() => []);
+  if (!saves.length) {
+    await build();
+    return;
+  }
+  const last = saves[0];
+  const when = last.savedAt ? ` from ${new Date(last.savedAt).toLocaleString()}` : "";
+  const name = escapeHtml(mold.name);
+  let chosen = false;
+  const choose = (action: () => unknown) => () => {
+    chosen = true;
+    void action();
+  };
+  const reopen = async () => {
+    const blob = await Services.BrowserSaves.read(last.id);
+    if (blob) await Services.Load.uploadMap(blob);
+    else toast("The save could not be read", "error");
+  };
+  hideLoading(); // opened by the atlas, the start-up splash still covers the window
+  Dialog.message({
+    id: "georReopen",
+    title: `${mold.name} was saved before`,
+    width: "30em",
+    modal: true,
+    message: `This browser keeps a save of <b>${escapeHtml(last.name || mold.name)}</b>${when}, with its economy,
+      armies and every edit. <b>Reopen</b> it, open a saved <b>.map file</b>, or <b>build</b> ${name} fresh from the
+      atlas: a fresh build leaves the saves in Load.`,
+    buttons: [
+      { label: "Reopen save", onClick: choose(reopen) },
+      {
+        label: "Open .map file",
+        onClick: () => {
+          document.getElementById("mapToLoad")?.click(); // the app's map-file input closes this window and loads the file
+          return false;
+        }
+      },
+      { label: "Build fresh", onClick: choose(build) },
+      ...(current ? [{ label: "Keep current map", onClick: choose(() => undefined) }] : [])
+    ],
+    onClose: () => {
+      if (!chosen && !current) void build(); // closed at start-up without a choice: there is no map yet
+    }
+  });
+}
+
+/** Start-up opened by the atlas: build its mold behind the splash */
+export async function buildAtlasMoldOnLoad(mold: Mold, generate: () => Promise<void>): Promise<void> {
+  showLoading();
+  try {
+    Molds.set(mold);
+    await generate();
+  } finally {
+    hideLoading();
+  }
 }

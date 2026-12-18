@@ -1,5 +1,6 @@
 // Save the whole .map project to storage, machine or cloud
 
+import { georRegion } from "@/geor/atlas-handoff";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { mapHistory } from "@/model/map-history";
 import { Notes } from "@/model/story/notes";
@@ -211,7 +212,14 @@ function prepareMapData(viewOnly = false): string {
 // a quick save has its own slot; autosaves rotate through theirs
 async function writeToStorage(mapData: string, kind: "quick" | "auto"): Promise<void> {
   const mapId = mapHistory.at(-1)?.created ?? 0;
-  const snapshot = { name: options.map.lore.name, mapId, version: VERSION, data: mapData };
+  const region = georRegion(options.map.geor);
+  const snapshot = {
+    name: options.map.lore.name,
+    mapId,
+    version: VERSION,
+    ...(region ? { region } : {}),
+    data: mapData
+  };
   await (kind === "quick" ? Services.BrowserSaves.writeQuick(snapshot) : Services.BrowserSaves.writeAuto(snapshot));
 }
 
