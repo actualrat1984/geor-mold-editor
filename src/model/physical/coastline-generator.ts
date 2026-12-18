@@ -114,6 +114,11 @@ class CoastlineGenerator {
 
   /** Closed SVG path of the feature outline, fractalized as configured */
   getFeaturePath(feature: Feature): string {
+    // The atlas already supplies detailed shores. Draw the same vertices as the adjacent state fills.
+    if (options.map.graph.detail) {
+      const points = feature.vertices.map(v => pack.vertices.p[v]);
+      return points.length < 3 ? "" : `M${points.join("L")}Z`;
+    }
     const outline = this.getFeatureOutline(feature);
     if (outline.length < 3) return "";
     return `${round(this.buildPath(this.getFeatureShape(feature, outline)))}Z`;

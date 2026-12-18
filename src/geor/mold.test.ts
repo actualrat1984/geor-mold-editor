@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
+import { Rivers } from "@/model/physical/river-generator";
 import { States } from "@/model/political/states-generator";
 import { declutterLabels } from "@/renderers/labels/declutter";
 import { fitStateLabel } from "@/renderers/labels/fit-state-label";
@@ -103,6 +104,108 @@ describe("Ge'or molds", () => {
     }
   });
 
+  it("keeps a straight coast through contrary coarse terrain, while v2 retains its old sites", () => {
+    const saved = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
+    try {
+      const land = Uint8Array.from({ length: 10000 }, (_, i) => Number(i % 100 < 50));
+      const detail = planDetail({
+        width: 100,
+        height: 100,
+        name: "shore",
+        source: "atlas",
+        owners: Uint16Array.from(land),
+        land,
+        nations: [{ key: "r-a", name: "A", fill: "#ababab" }]
+      })!;
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph = {
+        width: 100,
+        height: 100,
+        points: 400,
+        sampling: "square",
+        jitter: 0.9,
+        detail,
+        landSubdivision: 2
+      };
+      globalThis.grid = Grid.generate("shore", options.map.graph);
+      grid.cells.h.fill(40);
+      grid.cells.t = new Int8Array(grid.points.length).fill(2);
+      grid.cells.f = new Uint16Array(grid.points.length).fill(1);
+      globalThis.pack = {} as typeof pack;
+      Pack.generate();
+      const { h, p } = pack.cells;
+      expect(p.every(([x], i) => h[i] >= 20 === x < 50)).toBe(true);
+      const old = { width: 100, height: 100, pixels: [5050], shore: [5051], version: 2 };
+      options.map.graph.detail = old;
+      Pack.generate();
+      expect(pack.cells.h.every(v => v >= 20)).toBe(true);
+      const legacy = pack.cells.p;
+      options.map.graph.detail = { ...old, landRuns: detail.landRuns };
+      Pack.generate();
+      expect(pack.cells.p).toEqual(legacy);
+      expect(pack.cells.h.every(v => v >= 20)).toBe(true);
+    } finally {
+      Object.assign(globalThis, saved);
+    }
+  });
+
+  it("ends generated rivers at the shoreline without shifting custom anchors", () => {
+    const saved = { options: globalThis.options, pack: globalThis.pack };
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph.detail = { width: 100, height: 100, pixels: [], landRuns: [], version: 3 };
+      globalThis.pack = {
+        cells: {
+          p: [
+            [1, 1],
+            [2, 1],
+            [4, 1]
+          ],
+          h: [25, 22, 10],
+          v: [[0], [1, 2, 3], [3, 2, 4]]
+        },
+        vertices: {
+          p: [
+            [0, 0],
+            [1, 1],
+            [3, 0],
+            [3, 2],
+            [4, 3]
+          ]
+        }
+      } as unknown as typeof pack;
+      expect(Rivers.getCourse([0, 1, 2]).points).toEqual([
+        [1, 1],
+        [2, 1],
+        [3, 1]
+      ]);
+      expect(Rivers.getCourse([0, 1, 2], pack.cells.p).points).toEqual([
+        [1, 1],
+        [2, 1],
+        [4, 1]
+      ]);
+    } finally {
+      Object.assign(globalThis, saved);
+    }
+  });
+
+  it("bounds a river by the source scale without widening it when the same course gets more samples", () => {
+    const previous = globalThis.options;
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph.detail = { width: 8000, height: 4000, pixels: [], version: 2 };
+      const args = { flux: 64000, startingWidth: 1, widthFactor: 2, pointIndex: 20 };
+      const offset = Rivers.getDrawOffset(args);
+      expect(offset).toBeGreaterThan(0);
+      expect(offset).toBeLessThanOrEqual((options.map.graph.width / 8000) * 0.12);
+      expect(Rivers.getDrawOffset({ ...args, pointIndex: 10000 })).toBe(offset);
+      delete options.map.graph.detail;
+      expect(Rivers.getDrawOffset(args)).toBe(Rivers.getOffset(args));
+    } finally {
+      globalThis.options = previous;
+    }
+  });
+
   it("preserves a one-pixel island, adjacent water and fine cells after reconstruction", () => {
     const owners = new Uint16Array(10000);
     owners[5050] = 1;
@@ -115,9 +218,10 @@ describe("Ge'or molds", () => {
       land: Uint8Array.from(owners),
       nations: [{ key: "s-a", name: "A", fill: "#abcdff" }]
     });
-    expect(detail?.pixels).toEqual([-4951, -5050, 5051, -5052, -5151, -4950, -4952, -5150, -5152]);
+    expect(detail?.pixels).toEqual([5051, -4950, -4951, -4952, -5050, -5052, -5150, -5151, -5152]);
+    expect(detail?.landRuns).toEqual([5050, 5051]);
     expect(detail?.subpixels).toEqual([5050]);
-    expect(detail?.version).toBe(2);
+    expect(detail?.version).toBe(3);
     const previous = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
     try {
       globalThis.options = Options.getDefaultOptions();

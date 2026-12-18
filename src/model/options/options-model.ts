@@ -123,7 +123,7 @@ class OptionsModel {
         onLoad: "random",
         debug: [],
         language: "",
-        zoomExtent: { min: 1, max: 2000 }, // Ge'or: fine molds need deeper zoom for county/town detail
+        zoomExtent: { min: 1, max: 5000 }, // Ge'or: fine molds need deeper zoom for county/town detail
         viewport: null,
         autosave: { interval: 15, remind: true },
         ui: {
@@ -165,6 +165,12 @@ class OptionsModel {
     clearTimeout(this.saveTimer);
     this.saveTimer = 0;
     const { customIcons, nameBases, viewOnly, ...map } = options.map; // view-only belongs to the loaded file, not this browser
+    // Per-cell data belongs in the .map file. A planet alone would exceed the browser preference quota.
+    delete map.geor;
+    if (map.graph.detail) {
+      map.graph = { ...map.graph };
+      delete map.graph.detail;
+    }
     const { mode, ...app } = options.app; // an edit mode ends with the session
     for (const section of Object.keys(DB_SECTIONS) as DbSection[]) this.persistInDB(section);
     try {
@@ -243,9 +249,11 @@ class OptionsModel {
 
     options = parseSections<OptionsData>(optionsSchema, this.getDefaultOptions(), source, "Options.restore");
     delete options.map.viewOnly; // kept by earlier versions
-    const zoomUpgradeKey = "geor-zoom-upgraded-2000";
-    if ([20, 50, 60, 200, 400].includes(options.app.zoomExtent.max) && !localStorage.getItem(zoomUpgradeKey)) {
-      options.app.zoomExtent.max = 2000; // Ge'or: upgrade old default/capped ceilings once; keep any custom limit
+    const zoomUpgradeKey = "geor-zoom-upgraded-5000";
+    if (!localStorage.getItem(zoomUpgradeKey)) {
+      const legacy =
+        !localStorage.getItem("geor-zoom-upgraded-2000") && [20, 50, 60, 200, 400].includes(options.app.zoomExtent.max);
+      if (legacy || options.app.zoomExtent.max === 2000) options.app.zoomExtent.max = 5000;
       localStorage.setItem(zoomUpgradeKey, "1");
     }
     this.repairSets();

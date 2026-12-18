@@ -307,7 +307,11 @@ export const mapSchema = z.strictObject({
         pixels: z.array(z.number().int()),
         subpixels: z.array(z.number().int()).optional(),
         shore: z.array(z.number().int()).optional(),
-        version: z.number().int().min(1).max(2).optional()
+        landRuns: z
+          .array(z.number().int().nonnegative())
+          .refine(runs => runs.length % 2 === 0 && runs.every((v, i) => !i || v > runs[i - 1]))
+          .optional(),
+        version: z.number().int().min(1).max(3).optional()
       })
       .optional(),
     landSubdivision: z.number().int().min(1).max(3).optional(),
@@ -386,7 +390,7 @@ export const optionsSchema = z.strictObject({
     onLoad: z.enum(["random", "lastSaved"]), // what the app does with no map asked for
     debug: z.array(z.enum(DEBUG_MODES)), // diagnostics on: they may draw or record more, never change the map file
     language: z.union([z.literal(""), z.enum(LANGUAGE_CODES)]), // the interface language, "" follows the browser
-    zoomExtent: z.strictObject({ min: positive, max: positive }).refine(({ min, max }) => min <= max, {
+    zoomExtent: z.strictObject({ min: positive, max: positive.max(5000) }).refine(({ min, max }) => min <= max, {
       message: "zoomExtent.min must not exceed max"
     }),
     // the map window on screen. null until the user sets one: it then follows the browser window

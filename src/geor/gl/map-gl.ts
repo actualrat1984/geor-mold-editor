@@ -33,19 +33,23 @@ const HIDDEN = [
 
 const CELL_VS = `#version 300 es
 in vec2 aPos; in float aCell;
-uniform vec4 uView; // scale, originX, originY, unused (origin in float64 map units prevents 2000x float32 jitter)
+uniform vec4 uView; // scale, originX, originY, unused (origin in float64 map units limits deep-zoom float32 jitter)
 uniform vec2 uSize; // css px
 uniform highp sampler2D uCells; uniform sampler2D uPalette; uniform sampler2D uBiomes; uniform sampler2D uStates;
 uniform int uMode; uniform float uBiomesAlpha; uniform float uStatesAlpha;
 uniform vec3 uOcean; uniform vec3 uShallow; uniform vec3 uLand; uniform vec3 uLake; uniform bool uShowLakes;
 flat out vec4 vColor;
+out vec2 vMapPosition;
+uniform bool uMold;
 void main(){
   vec2 s=((aPos-uView.yz)*uView.x)/uSize;
   gl_Position=vec4(s.x*2.0-1.0,1.0-s.y*2.0,0.0,1.0);
   int id=int(aCell+0.5);
   vec4 c=texelFetch(uCells,ivec2(id%${TEX_WIDTH},id/${TEX_WIDTH}),0); // state (or lake flag when water), province, biome, height
   bool land=c.a>=20.0;
-  vec4 waterColor=(uShowLakes&&c.r>0.5)?vec4(uLake,1.0):vec4(mix(uOcean,uShallow,pow(clamp(c.a/19.0,0.0,1.0),3.0)*0.55),1.0);
+  vMapPosition=aPos;
+  // Negative alpha selects the continuous ocean depth field in the fragment pass.
+  vec4 waterColor=(uShowLakes&&c.r>0.5)?vec4(uLake,1.0):uMold?vec4(0.,0.,0.,-1.):vec4(mix(uOcean,uShallow,pow(clamp(c.a/19.0,0.0,1.0),3.0)*0.55),1.0);
   if(uMode==0){ // ground: ocean by depth (or lake), land plain
     vColor=land?vec4(uLand,1.0):waterColor;
   } else if(uMode==3){ // ids for borders & coastlines: state+1 and province, 16 bits each; water is 0
@@ -80,9 +84,17 @@ void main(){
   }
 }`;
 const CELL_FS = `#version 300 es
-precision highp float; flat in vec4 vColor; uniform bool uRaw; uniform float uAlpha; out vec4 o;
+precision highp float; flat in vec4 vColor;
+in vec2 vMapPosition; uniform vec2 uMapSize;
+uniform highp sampler2D uDepth; uniform vec3 uOcean; uniform vec3 uShallow;
+uniform bool uRaw; uniform float uAlpha; out vec4 o;
 void main(){
   if(uRaw){ o=vColor; return; }
+  if(vColor.a<0.0){
+    float depth=texture(uDepth,vMapPosition/uMapSize).r;
+    o=vec4(mix(uOcean,uShallow,depth*depth*0.4),1.0);
+    return;
+  }
   if(vColor.a==0.0) discard;
   float a=vColor.a*uAlpha; o=vec4(vColor.rgb*a,a);
 }`;
@@ -144,7 +156,7 @@ const opacity = (value: unknown, fallback = 1) => {
   return value === null || value === undefined || !Number.isFinite(n) ? fallback : n;
 };
 
-type TextureKey = "cells" | "states" | "biomes" | "ids" | "atlas";
+type TextureKey = "depth" | "cells" | "states" | "biomes" | "ids" | "atlas";
 
 interface CachedStyle {
   oceanBase: [number, number, number];
@@ -185,6 +197,9 @@ class MapGL {
     | "uCells"
     | "uPalette"
     | "uBiomes"
+    | "uDepth"
+    | "uMapSize"
+    | "uMold"
     | "uStates",
     WebGLUniformLocation | null
   > | null = null;
@@ -219,6 +234,7 @@ class MapGL {
   private reliefPaint = "";
   private reliefBuilding = false;
   private textures: Record<TextureKey, WebGLTexture | null> = {
+    depth: null,
     cells: null,
     states: null,
     biomes: null,
@@ -278,6 +294,9 @@ class MapGL {
         uCells: gl.getUniformLocation(this.cellProgram, "uCells"),
         uPalette: gl.getUniformLocation(this.cellProgram, "uPalette"),
         uBiomes: gl.getUniformLocation(this.cellProgram, "uBiomes"),
+        uDepth: gl.getUniformLocation(this.cellProgram, "uDepth"),
+        uMapSize: gl.getUniformLocation(this.cellProgram, "uMapSize"),
+        uMold: gl.getUniformLocation(this.cellProgram, "uMold"),
         uStates: gl.getUniformLocation(this.cellProgram, "uStates")
       };
       this.borderLoc = {
@@ -436,6 +455,18 @@ class MapGL {
     gl.enableVertexAttribArray(cell);
     gl.vertexAttribPointer(cell, 1, gl.FLOAT, false, 12, 8);
     gl.bindVertexArray(null);
+    // Interpolate on the regular grid so large open-ocean triangles never show through.
+    if (options.map.graph.detail) {
+      const { cellsX, cellsY, cells: terrain } = grid;
+      const depth = terrain.h.map((h, i) => {
+        let sum = Math.min(h, 19);
+        for (const n of terrain.c[i]) sum += Math.min(terrain.h[n], 19);
+        return Math.round((255 * sum) / (19 * (terrain.c[i].length + 1)));
+      });
+      this.texture("depth", gl.R8, gl.RED, gl.UNSIGNED_BYTE, cellsX, cellsY, depth);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    } else this.texture("depth", gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1, 1, null);
     this.geometryOf = cells.v;
   }
 
@@ -584,7 +615,7 @@ class MapGL {
         const [x1, y1, pointFlux] = points[idx];
         const [x2, y2] = points[idx + 1] || points[idx];
         if (pointFlux > flux) flux = pointFlux;
-        const offset = Rivers.getOffset({
+        const offset = Rivers.getDrawOffset({
           flux,
           pointIndex: idx,
           widthFactor: river.widthFactor,
@@ -722,6 +753,11 @@ class MapGL {
         gl.activeTexture(gl.TEXTURE3);
         gl.bindTexture(gl.TEXTURE_2D, this.textures.states);
         gl.uniform1i(cl.uStates, 3);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.depth);
+        gl.uniform1i(cl.uDepth, 4);
+        gl.uniform1i(cl.uMold, options.map.graph.detail ? 1 : 0);
+        gl.uniform2f(cl.uMapSize, options.map.graph.width, options.map.graph.height);
         gl.bindVertexArray(this.cellVao);
         for (const { first, count } of ranges) gl.drawArrays(gl.TRIANGLES, first, count);
         gl.bindVertexArray(null);

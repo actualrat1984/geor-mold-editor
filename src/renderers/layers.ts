@@ -342,7 +342,7 @@ const mapLayers = [
   new Layer({
     id: "relief",
     parent: "viewbox",
-    icons: getReliefIconSets,
+    icons: () => getReliefIconSets(),
     draw: layer => withGL(layer, drawRelief),
     erase: removeRelief
   }),
