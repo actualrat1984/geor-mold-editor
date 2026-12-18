@@ -1,5 +1,6 @@
 import Delaunator from "delaunator";
 import { describe, expect, test } from "vitest";
+import { toLists } from "@/model/graph/mesh";
 import type { Point } from "@/types/global";
 import {
   getContourInterval,
@@ -12,10 +13,10 @@ import {
 
 const points: Point[] = Array.from({ length: 25 }, (_, i) => [(i % 5) * 10, Math.floor(i / 5) * 10]);
 const indices = Delaunator.from(points).triangles;
-const triangles = Array.from({ length: indices.length / 3 }, (_, i) => Array.from(indices.slice(i * 3, i * 3 + 3)));
+const triangles = Uint32Array.from(indices);
 
 // contour paths of plain generator-height levels, as the tests below trace them
-const traceContours = (points: Point[], heights: ArrayLike<number>, triangles: number[][], thresholds: number[]) =>
+const traceContours = (points: Point[], heights: ArrayLike<number>, triangles: Uint32Array, thresholds: number[]) =>
   getHeightContours(
     getHeightContourChains(points, heights, triangles, thresholds),
     thresholds.map(height => ({ height, value: height, major: height === 45 }))
@@ -24,11 +25,11 @@ const traceContours = (points: Point[], heights: ArrayLike<number>, triangles: n
 describe("heightmap contours", () => {
   test("surface smoothing reduces cell noise while preserving constant terrain and source heights", () => {
     const heights = new Uint8Array([30, 50, 30]);
-    const neighbors = [[1], [0, 2], [1]];
+    const neighbors = toLists([[1], [0, 2], [1]]);
     expect(Array.from(smoothContourHeights(heights, neighbors))).toEqual([40, 40, 40]);
     expect(Array.from(heights)).toEqual([30, 50, 30]);
     expect(Array.from(smoothContourHeights([30, 30, 30], neighbors))).toEqual([30, 30, 30]);
-    expect(Array.from(smoothContourHeights([30], [[]]))).toEqual([30]);
+    expect(Array.from(smoothContourHeights([30], toLists([[]])))).toEqual([30]);
   });
 
   test("interpolates levels between samples instead of requiring a cell at that elevation", () => {
@@ -39,7 +40,7 @@ describe("heightmap contours", () => {
         [0, 10]
       ],
       [20, 80, 20],
-      [[0, 1, 2]],
+      Uint32Array.of(0, 1, 2),
       [50]
     );
     expect(result).toEqual([{ height: 50, major: false, path: "M5,0L5,5" }]);

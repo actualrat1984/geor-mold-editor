@@ -1,5 +1,6 @@
 import { curveBundle, line, max, min, select } from "d3";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import type { Point } from "@/model/graph/voronoi";
 import { HeightmapColorSchemes } from "@/renderers/heightmap/heightmap-color-schemes";
 import { Layers } from "@/renderers/layers";
@@ -55,13 +56,13 @@ export const drawRouteConnections = (packedGraph: PackedGraph): void => {
   select(Layers.get("debug").find()).select("#connections").remove();
   const routes = select(Layers.get("debug").find()).append("g").attr("id", "connections").attr("stroke-width", 0.8);
 
-  const points = packedGraph.cells.p;
+  const point = (cell: string) => cellPoint(packedGraph.cells, Number(cell));
   const links = packedGraph.cells.routes;
 
   for (const from in links) {
     for (const to in links[from]) {
-      const [x1, y1] = points[from];
-      const [x3, y3] = points[to];
+      const [x1, y1] = point(from);
+      const [x3, y3] = point(to);
       const [x2, y2] = [(x1 + x3) / 2, (y1 + y3) / 2];
       const routeId = links[from][to];
 

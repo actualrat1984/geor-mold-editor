@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import { Transports } from "@/model/story/journeys/transports-generator";
 import type { Journey, JourneySegment } from "@/types/journey";
@@ -206,13 +207,13 @@ describe("land pathfinding stays on land", () => {
       cells: {
         h: [30, 30, 5, 30], // cell 2 is water
         f: [1, 1, 2, 3], // cells 0-1 share a landmass; cell 3 is a separate island across water 2
-        p: [
+        xy: toXY([
           [0, 0],
           [10, 0],
           [20, 0],
           [30, 0]
-        ],
-        c: [[1], [0, 2], [1, 3], [2]], // neighbours: a straight chain
+        ]),
+        c: toLists([[1], [0, 2], [1, 3], [2]]), // neighbours: a straight chain
         g: [0, 1, 2, 3],
         routes: {
           1: { 2: 0 },
@@ -315,8 +316,8 @@ function makeTerrainPack() {
 
   return {
     cells: {
-      p,
-      c,
+      xy: toXY(p),
+      c: toLists(c),
       h: new Uint8Array(CELL_COUNT).fill(25), // lowland: no height penalty
       biome: new Uint8Array(CELL_COUNT).fill(GRASSLAND),
       f: new Uint8Array(CELL_COUNT).fill(1), // one landmass

@@ -74,7 +74,7 @@ const GOTCHAS = `# Gotchas
   chart points: convert with \`units.getPeople(rural, urban)\`, e.g. \`units.getPeople(0, burg.population)\`, then \`si\`.
   Only states keep \`rural\`/\`urban\`/\`area\` current. For provinces, cultures and religions sum their cells'
   points (\`cells.pop[i]\` rural, burg \`cells.burg[i]\` urban) and \`pack.cells.area[i]\`.
-- Areas (\`state.area\`, \`pack.cells.area[i]\`) are map units². Coordinates (\`cells.p[i]\` is [x, y]) are map units within
+- Areas (\`state.area\`, \`pack.cells.area[i]\`) are map units². Coordinates (\`cellPoint(cells, i)\` is [x, y]) are map units within
   \`options.map.graph.width\` × \`height\`; \`Pack.findCell(x, y)\` gives the cell. \`cells.b\` is 0/1, not boolean.`;
 
 const ANSWERS = `# Answers
@@ -144,7 +144,7 @@ Before creating something or a sweeping change, know what the user wants. When a
 ambiguous (where, which entity, how much land), ask one short question and stop, offering likely answers with
 \`show_choices\` (a choice without operations becomes the reply). Never ask about what can be generated (names, colors,
 emblems, forms): propose it, then offer tweaks. Resolve places ("north of Vel", "on the coast") to points with
-\`read_map\`, e.g. a free land cell's \`pack.cells.p[i]\`. New states, provinces, cultures and religions start small (a
+\`read_map\`, e.g. a free land cell's \`cellPoint(pack.cells, i)\`. New states, provinces, cultures and religions start small (a
 state owns only its capital cell): to grow them, add \`Provinces.setState\` for chosen provinces, or \`recalculate()\`,
 which redraws every border of that kind; ask which when the user did not say.`;
 

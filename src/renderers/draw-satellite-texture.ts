@@ -1,5 +1,6 @@
 import { color as parseColor } from "d3";
 import * as THREE from "three";
+import { listOf } from "@/model/graph/mesh";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Rivers } from "@/model/physical/river-generator";
 import { log } from "@/utils/logger";
@@ -53,7 +54,7 @@ function buildClimateTexture() {
       if (h[i] >= 20) continue;
       let sum = bathy[i];
       let count = 1;
-      for (const c of neighbors[i]) {
+      for (const c of listOf(neighbors, i)) {
         if (h[c] < 20) {
           sum += bathy[c];
           count++;

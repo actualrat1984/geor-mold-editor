@@ -84,7 +84,7 @@ const getComposedPath = (node: Node | Window): Array<Node | Window> => {
 
 export function handleMouseMove(event: MouseEvent | TouchEvent): void {
   const node = event.currentTarget as SVGElement | null;
-  if (!node || !pack.cells?.p) return;
+  if (!node || !pack.cells?.xy) return;
 
   const point = getPointer(event, node);
   const cellId = Pack.findCell(point[0], point[1]);

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEAL_KINDS } from "@/model/economy/deals";
+import { toLists } from "@/model/graph/mesh";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { Market } from "@/types/economy";
 import { MarketsModule } from "./markets-generator";
@@ -146,7 +147,7 @@ describe("expanding markets", () => {
     pack = {
       cells: {
         i: [0, 1, 2, 3],
-        c: [[1, 3], [0, 2], [1], [0]],
+        c: toLists([[1, 3], [0, 2], [1], [0]]),
         h: [30, 10, 10, 30],
         f: [1, 2, 2, 1],
         state: [1, 0, 0, 1],

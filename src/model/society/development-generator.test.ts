@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Options } from "@/model/options/options-model";
 import { Development } from "./development-generator";
 
@@ -8,8 +9,8 @@ function stubMap() {
   vi.stubGlobal("pack", {
     cells: {
       i: Array.from({ length: n }, (_, i) => i),
-      c: Array.from({ length: n }, (_, i) => [i - 1, i + 1].filter(j => j >= 0 && j < n)),
-      p: Array.from({ length: n }, () => [10, 10]),
+      c: toLists(Array.from({ length: n }, (_, i) => [i - 1, i + 1].filter(j => j >= 0 && j < n))),
+      xy: toXY(Array.from({ length: n }, () => [10, 10])),
       h: [30, 30, 30, 30, 30, 30, 10],
       culture: [1, 1, 1, 1, 1, 1, 0],
       biome: new Array(n).fill(0),

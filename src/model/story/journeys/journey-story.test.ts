@@ -4,6 +4,7 @@ import type { TransportDomain } from "@/model/story/journeys/transports-generato
 import type { JourneyPoint } from "@/types/journey";
 import { generateStoryJourney, type JourneyPathfinder } from "./journey-story";
 import "@/model/story/journeys/transports-generator";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Transports } from "@/model/story/journeys/transports-generator";
 
 /**
@@ -51,12 +52,12 @@ describe("generateStoryJourney", () => {
   beforeEach(() => {
     const cells = {
       i: Array.from({ length: GRID * GRID }, (_, i) => i),
-      p: Array.from({ length: GRID * GRID }, (_, i) => cellPoint(i)),
+      xy: toXY(Array.from({ length: GRID * GRID }, (_, i) => cellPoint(i))),
       h: new Uint8Array(GRID * GRID).fill(30),
       biome: new Uint8Array(GRID * GRID).fill(6),
       f: new Uint8Array(GRID * GRID).fill(1),
       burg: new Uint16Array(GRID * GRID),
-      c: Array.from({ length: GRID * GRID }, () => [] as number[])
+      c: toLists(Array.from({ length: GRID * GRID }, () => [] as number[]))
     };
 
     const burgs: any[] = [0];

@@ -2,6 +2,7 @@
 // and the shareable link. Deep links come from the wiki, from shared maps and from MFCG
 import { leastIndex, select } from "d3";
 import type { GenerationConfig } from "@/app/lifecycle";
+import { cellPoint } from "@/model/graph/mesh";
 import { registerMap } from "@/model/map-history";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Layers } from "@/renderers/layers";
@@ -101,7 +102,7 @@ export function focusOn(): void {
   const zoom = +(scaleParam ?? 0) || 8;
 
   if (cellParam) {
-    const [x, y] = pack.cells.p[+cellParam];
+    const [x, y] = cellPoint(pack.cells, +cellParam);
     zoomTo(x, y, zoom, 1600);
     return;
   }

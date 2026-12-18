@@ -1,5 +1,6 @@
 import Alea from "alea";
 import { quadtree } from "d3";
+import { cellNeighbors } from "@/model/graph/mesh";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { Market } from "@/types/economy";
 import { getColors, getRandomColor, requireFill } from "@/utils/color-utils";
@@ -208,7 +209,7 @@ export class MarketsModule {
     while (queue.length) {
       const { cellId, marketId, burg, priority } = queue.pop();
 
-      for (const neighborId of cells.c[cellId]) {
+      for (const neighborId of cellNeighbors(cells, cellId)) {
         const isWater = cells.h[neighborId] < 20;
         const isNative = Boolean(cells.state[neighborId]) && burg.state === cells.state[neighborId];
         let cost = BASE_COST;

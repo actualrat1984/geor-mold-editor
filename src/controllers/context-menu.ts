@@ -29,7 +29,7 @@ class ContextMenuController {
   open(event: MouseEvent): void {
     this.close();
     const viewbox = findEl("viewbox");
-    if (!viewbox || !pack.cells?.p) return;
+    if (!viewbox || !pack.cells?.xy) return;
 
     const [x, y] = getPointer(event, viewbox);
     const cell = Pack.findCell(x, y);

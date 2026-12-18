@@ -1,4 +1,5 @@
 import { select } from "d3";
+import { cellNeighbors, cellVertices, vertexCells, vertexNeighbors, vertexPoint } from "@/model/graph/mesh";
 import { applyBorderSizes } from "@/renderers/border-sizes";
 import type { Layer } from "@/renderers/layer";
 import { log } from "@/utils/logger";
@@ -22,7 +23,7 @@ const bordersRenderer = (layer: Layer) => {
 
     // bordering cell of another province
     if (provinceId) {
-      const provToCell = cells.c[cellId].find(neibId => {
+      const provToCell = cellNeighbors(cells, cellId).find(neibId => {
         const neibProvinceId = cells.province[neibId];
         return (
           neibProvinceId &&
@@ -53,7 +54,7 @@ const bordersRenderer = (layer: Layer) => {
     }
 
     // if cell is on state border
-    const stateToCell = cells.c[cellId].find(neibId => {
+    const stateToCell = cellNeighbors(cells, cellId).find(neibId => {
       const neibStateId = cells.state[neibId];
       return isLand(neibId) && stateId > neibStateId && !checkedState.has(edgeKey(stateId, neibStateId, cellId));
     });
@@ -98,11 +99,14 @@ const bordersRenderer = (layer: Layer) => {
     const isTypeTo = (cellId: number) => cellId < cells.i.length && getType(cellId) === getType(toCell);
 
     addToChecked(fromCell);
-    const startingVertex = cells.v[fromCell].find(v => vertices.c[v].some(i => isLand(i) && isTypeTo(i)));
+    const startingVertex = cellVertices(cells, fromCell).find(v =>
+      vertexCells(vertices, v).some(i => isLand(i) && isTypeTo(i))
+    );
     if (startingVertex === undefined) return null;
 
     const checkVertex = (vertex: number) =>
-      vertices.c[vertex].some(isTypeFrom) && vertices.c[vertex].some(c => isLand(c) && isTypeTo(c));
+      vertexCells(vertices, vertex).some(isTypeFrom) &&
+      vertexCells(vertices, vertex).some(c => isLand(c) && isTypeTo(c));
     const chain = getVerticesLine({
       vertices,
       startingVertex,
@@ -110,7 +114,7 @@ const bordersRenderer = (layer: Layer) => {
       checkVertex,
       addToChecked
     });
-    if (chain.length > 1) return `M${chain.map(cellId => vertices.p[cellId]).join(" ")}`;
+    if (chain.length > 1) return `M${chain.map(cellId => vertexPoint(vertices, cellId)).join(" ")}`;
 
     return null;
   }
@@ -143,12 +147,12 @@ const bordersRenderer = (layer: Layer) => {
         const current = next;
         chain.push(current);
 
-        const neibCells = vertices.c[current];
+        const neibCells = vertexCells(vertices, current);
         neibCells.map(addToChecked);
 
         const [c1, c2, c3] = neibCells.map(checkCell);
-        const [v1, v2, v3] = vertices.v[current].map(checkVertex);
-        const [vertex1, vertex2, vertex3] = vertices.v[current];
+        const [v1, v2, v3] = vertexNeighbors(vertices, current).map(checkVertex);
+        const [vertex1, vertex2, vertex3] = vertexNeighbors(vertices, current);
 
         if (v1 && vertex1 !== previous && c1 !== c2) next = vertex1;
         else if (v2 && vertex2 !== previous && c2 !== c3) next = vertex2;

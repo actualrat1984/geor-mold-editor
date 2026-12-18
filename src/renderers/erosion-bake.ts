@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors, cellPoint, listOf } from "@/model/graph/mesh";
 import { Coastline } from "@/model/physical/coastline-generator";
 import type { Feature } from "@/model/physical/features-generator";
 import { Rivers } from "@/model/physical/river-generator";
@@ -104,8 +105,8 @@ function buildHeightTexture() {
   for (let i = 0; i < n; i++) {
     const h = heights[i];
     let maxDelta = 0;
-    if (grid.cells.c[i]) {
-      for (const c of grid.cells.c[i]) {
+    if (cellNeighbors(grid.cells, i)) {
+      for (const c of cellNeighbors(grid.cells, i)) {
         if (heights[c] < SEA_LEVEL) continue;
         const delta = Math.abs(h - heights[c]);
         if (delta > maxDelta) maxDelta = delta;
@@ -506,7 +507,7 @@ function buildRiverCanvas(bakeW: number, bakeH: number) {
       const fluxWidth = Math.min(pack.cells.fl[cell] ** 0.7 / 500, 1);
       const lengthWidth = k / 200 + (LENGTH_PROGRESSION[k] ?? 0.17);
       const offset = river.widthFactor * (lengthWidth + fluxWidth) + (river.sourceWidth || 0);
-      points.push([pack.cells.p[cell][0], pack.cells.p[cell][1], offset]);
+      points.push([cellPoint(pack.cells, cell)[0], cellPoint(pack.cells, cell)[1], offset]);
     }
     if (points.length > 1) riverLines.push(chaikinSmooth(points, 2));
   }
@@ -536,12 +537,13 @@ function buildRiverCanvas(bakeW: number, bakeH: number) {
   // faint drainage channels below the river threshold
   const RIVER_FLUX = 20;
   const MAX_RIVER_FLUX = 100;
-  const { fl, h, c: neighbors, p, r } = pack.cells;
+  const { fl, h, c: neighbors, r } = pack.cells;
+  const p = (i: number) => cellPoint(pack.cells, i);
   for (const i of pack.cells.i) {
     if (h[i] < SEA_LEVEL || r[i] || !fl[i] || fl[i] < RIVER_FLUX) continue;
     let down = -1;
     let minH = h[i];
-    for (const n of neighbors[i]) {
+    for (const n of listOf(neighbors, i)) {
       if (h[n] < minH) {
         minH = h[n];
         down = n;
@@ -553,8 +555,8 @@ function buildRiverCanvas(bakeW: number, bakeH: number) {
     ctx.strokeStyle = `rgb(${gray},${gray},${gray})`;
     ctx.lineWidth = Math.max(1, valleyBase * 0.4 * scale);
     ctx.beginPath();
-    ctx.moveTo(p[i][0] * scale, p[i][1] * scale);
-    ctx.lineTo(p[down][0] * scale, p[down][1] * scale);
+    ctx.moveTo(p(i)[0] * scale, p(i)[1] * scale);
+    ctx.lineTo(p(down)[0] * scale, p(down)[1] * scale);
     ctx.stroke();
   }
 

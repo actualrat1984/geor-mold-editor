@@ -4,6 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { OBJExporter } from "three/addons/exporters/OBJExporter.js";
 import { LoopSubdivision } from "three-subdivide";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Options } from "@/model/options/options-model";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { State } from "@/model/political/states-generator";
@@ -832,8 +833,8 @@ function getMeshHeight(i: number) {
   let waterCellId: number | null = null;
   if (height < 20) {
     waterCellId = i;
-  } else if (grid.cells.c[i]) {
-    waterCellId = grid.cells.c[i].find((c: number) => grid.cells.h[c] < 20) ?? null;
+  } else if (cellNeighbors(grid.cells, i)) {
+    waterCellId = cellNeighbors(grid.cells, i).find((c: number) => grid.cells.h[c] < 20) ?? null;
   }
 
   // If water vertex, get uniform elevation

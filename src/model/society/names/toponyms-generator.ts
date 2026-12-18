@@ -14,6 +14,7 @@ import {
   weightOf
 } from "@/data/name-concepts";
 import { PATTERNS } from "@/data/name-patterns";
+import { cellPoint } from "@/model/graph/mesh";
 import { type EntityRef, MapEntities } from "@/model/map-entities";
 import type { Feature } from "@/model/physical/features-generator";
 import type { River } from "@/model/physical/river-generator";
@@ -662,7 +663,7 @@ class ToponymsGenerator {
   /** What a cell offers a name, and the base to say it in: the one given, or that of the culture at a cell */
   private getGround(cell: number, baseId?: string, namedAt = cell): { base: NameBase; site: Site } {
     const culture = pack.cells.culture[namedAt] ?? 0;
-    const [x, y] = pack.cells.p[cell];
+    const [x, y] = cellPoint(pack.cells, cell);
     const base = NameBases.resolve(baseId ?? pack.cultures[culture]?.base);
     return { base, site: Sites.read({ cell, x, y, culture }) };
   }
@@ -698,7 +699,7 @@ class ToponymsGenerator {
 
   // the side of the map a cell is on
   private getSide(cell: number): Concept {
-    const [x, y] = pack.cells.p[cell];
+    const [x, y] = cellPoint(pack.cells, cell);
     const { width, height } = options.map.graph;
     const [dx, dy] = [x / width - 0.5, y / height - 0.5];
     return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "west" : "east") : dy < 0 ? "north" : "south";

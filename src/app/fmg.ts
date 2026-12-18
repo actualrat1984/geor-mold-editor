@@ -30,6 +30,8 @@ import { TradeTraffic } from "@/model/economy/trade-traffic";
 import { ErasePipeline, GenerationPipeline } from "@/model/generation-pipeline";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { Grid } from "@/model/graph/grid-generator";
+import * as mesh from "@/model/graph/mesh";
+import { fromXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { IconSets } from "@/model/icon-sets";
 import { CustomIcons, Icons } from "@/model/icons";
@@ -90,7 +92,6 @@ import { speak } from "@/services/speech";
 import { copyMapURL } from "@/services/url-params";
 import { cleanupData, VERSION } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
-
 import { invokeActiveZooming, resetZoom, setMapZoom, setTranslateExtent, setZoomExtent, zoomTo } from "@/ui/map/zoom";
 import { StatusLine } from "@/ui/status-line";
 import { toast } from "@/ui/toasts";
@@ -124,6 +125,7 @@ const FMG = {
   },
 
   // helpers
+  ...mesh,
   ...arrayUtils,
   ...colorUtils,
   ...commonUtils,
@@ -252,7 +254,7 @@ const FMG = {
   cleanupData,
 
   // debugging aids for the devtools prompt, drawn into the #debug layer
-  drawCellsValue: (data: unknown[], points = pack.cells.p) => drawCellsValue(data, points),
+  drawCellsValue: (data: unknown[], points = fromXY(pack.cells.xy)) => drawCellsValue(data, points),
   drawPolygons: (data: number[]) => drawPolygons(data, grid),
   drawRouteConnections: () => drawRouteConnections(pack),
   drawPoint,

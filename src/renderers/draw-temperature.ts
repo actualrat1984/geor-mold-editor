@@ -10,6 +10,7 @@ import {
   scaleSequential,
   select
 } from "d3";
+import { cellVertices, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { convertTemperature } from "@/model/units";
 import type { Layer } from "@/renderers/layer";
 import { viewport } from "@/renderers/viewport/viewport";
@@ -59,10 +60,12 @@ const temperatureRenderer = (layer: Layer): void => {
       ofSameType,
       addToChecked
     });
-    const relaxed = chain.filter((v: number, i: number) => i % 4 === 0 || vertices.c[v].some((c: number) => c >= n));
+    const relaxed = chain.filter(
+      (v: number, i: number) => i % 4 === 0 || vertexCells(vertices, v).some((c: number) => c >= n)
+    );
     if (relaxed.length < 6) continue;
 
-    const points: [number, number][] = relaxed.map((v: number) => vertices.p[v]);
+    const points: [number, number][] = relaxed.map((v: number) => vertexPoint(vertices, v));
     chains.push([t, points]);
     addLabel(points, t);
   }
@@ -99,8 +102,9 @@ const temperatureRenderer = (layer: Layer): void => {
 
   // find a vertex of the cell that lies on the isotherm, i.e. one that touches a colder cell
   function findStart(i: number, ofSameType: (cellId: number) => boolean): number | undefined {
-    if (cells.b[i]) return cells.v[i].find((v: number) => vertices.c[v].some((c: number) => c >= n)); // map border cell
-    return cells.v[i].find((v: number) => vertices.c[v].some((c: number) => !ofSameType(c)));
+    if (cells.b[i])
+      return cellVertices(cells, i).find((v: number) => vertexCells(vertices, v).some((c: number) => c >= n)); // map border cell
+    return cellVertices(cells, i).find((v: number) => vertexCells(vertices, v).some((c: number) => !ofSameType(c)));
   }
 
   function addLabel(points: [number, number][], t: number): void {

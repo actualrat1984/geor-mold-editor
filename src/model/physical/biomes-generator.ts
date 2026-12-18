@@ -1,4 +1,5 @@
 import { mean } from "d3";
+import { listOf } from "@/model/graph/mesh";
 import type { ReliefPool } from "@/model/physical/relief-generator";
 import { requireColor } from "@/utils/color-utils";
 import { rn } from "@/utils/number-utils";
@@ -178,7 +179,7 @@ class BiomesGenerator {
       let moisture = prec[gridReference[cellId]];
       if (riverIds[cellId]) moisture += Math.max(flux[cellId] / 10, 2);
 
-      const moistAround = neighbors[cellId]
+      const moistAround = listOf(neighbors, cellId)
         .filter((neibCellId: number) => heights[neibCellId] >= this.MIN_LAND_HEIGHT)
         .map((c: number) => prec[gridReference[c]])
         .concat([moisture]);

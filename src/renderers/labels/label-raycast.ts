@@ -38,16 +38,15 @@ const LENGTH_MAX = 300;
 
 /** Greedy Voronoi neighbor walk from `hint`; falls back to quadtree only when far */
 function findCellNear(x: number, y: number, hint: number): number {
-  const { p: points, c } = pack.cells;
-  if (!c || hint < 0 || hint >= points.length) return Pack.findCell(x, y) ?? -1;
+  const { xy, c } = pack.cells;
+  if (!c || hint < 0 || hint >= xy.length >> 1) return Pack.findCell(x, y) ?? -1;
   let cur = hint;
-  let bestD = (points[cur][0] - x) ** 2 + (points[cur][1] - y) ** 2;
+  let bestD = (xy[2 * cur] - x) ** 2 + (xy[2 * cur + 1] - y) ** 2;
   for (let hops = 0; hops < 16; hops++) {
-    const neibs = c[cur];
     let next = -1;
-    for (let i = 0; i < neibs.length; i++) {
-      const nb = neibs[i];
-      const d = (points[nb][0] - x) ** 2 + (points[nb][1] - y) ** 2;
+    for (let k = c.offsets[cur]; k < c.offsets[cur + 1]; k++) {
+      const nb = c.values[k];
+      const d = (xy[2 * nb] - x) ** 2 + (xy[2 * nb + 1] - y) ** 2;
       if (d < bestD) {
         bestD = d;
         next = nb;

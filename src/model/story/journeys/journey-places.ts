@@ -1,3 +1,4 @@
+import { cellNeighbors, cellPoint, hasPoint } from "@/model/graph/mesh";
 import { t } from "@/utils/i18n";
 
 const NEARBY_BURG_MAX_CELLS = 3;
@@ -22,7 +23,7 @@ const findNearbyBurg = (cellId: number, maxCells: number): NamedBurg | undefined
   for (let step = 0; step < maxCells; step++) {
     const next: number[] = [];
     for (const c of frontier) {
-      const neighbours = pack.cells.c[c] || [];
+      const neighbours = cellNeighbors(pack.cells, c) || [];
       for (const n of neighbours) {
         if (visited.has(n)) continue;
         visited.add(n);
@@ -72,6 +73,5 @@ export function getCellPoint(cellId: number | undefined): [x: number, y: number]
   if (cellId === undefined) return undefined;
   const burg = getBurgAtCell(cellId);
   if (burg) return [burg.x, burg.y];
-  const point = pack.cells.p[cellId];
-  return point ? [point[0], point[1]] : undefined;
+  return hasPoint(pack.cells, cellId) ? cellPoint(pack.cells, cellId) : undefined;
 }

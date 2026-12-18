@@ -1,4 +1,5 @@
 import { forceCollide, forceSimulation, type SimulationNodeDatum, timeout } from "d3";
+import { cellPoint } from "@/model/graph/mesh";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { Province } from "@/model/political/provinces-generator";
 import type { State } from "@/model/political/states-generator";
@@ -381,7 +382,7 @@ function getPole(type: EmblemType, entity: Burg | Province | State): [number, nu
   }
 
   const region = entity as Province | State;
-  return region.pole || pack.cells.p[region.center!];
+  return region.pole || cellPoint(pack.cells, region.center!);
 }
 
 function getEntity(type: EmblemType, i: number): Burg | Province | State | undefined {

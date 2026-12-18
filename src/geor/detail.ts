@@ -1,5 +1,5 @@
 import { Grid } from "@/model/graph/grid-generator";
-import type { Point } from "@/types/global";
+import type { PointBuffer } from "@/model/graph/mesh";
 import type { Mold } from "./mold";
 
 export type DetailBox = [number, number, number, number, number]; // left, top, right, bottom, side
@@ -133,7 +133,7 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
 // Replace coincident simulation points, keeping the surrounding terrain and the original grid for climate.
 export function refineLand(
   detail: Detail,
-  cells: { p: Point[]; g: number[]; h: number[] },
+  cells: { points: PointBuffer; g: number[]; h: number[] },
   fineSide?: (x: number, y: number) => number // Ge'or Add detail: land cells per grid cell side at a grid point
 ): void {
   const { width, height, pixels } = detail;
@@ -179,16 +179,19 @@ export function refineLand(
     }
   }
   let at = 0;
-  for (let i = 0; i < cells.p.length; i++) {
-    const [x, y] = cells.p[i];
+  const { points } = cells;
+  for (let i = 0; i < points.length; i++) {
+    const x = points.xy[2 * i];
+    const y = points.xy[2 * i + 1];
     const flags = covered[Math.floor(y / sy) * width + Math.floor(x / sx)];
     if (flags & 3) continue;
-    cells.p[at] = cells.p[i];
+    points.xy[2 * at] = x;
+    points.xy[2 * at + 1] = y;
     cells.g[at] = cells.g[i];
     const h = cells.h[i];
     cells.h[at++] = runs ? (flags & 4 ? Math.max(20, h) : Math.min(19, h)) : h;
   }
-  cells.p.length = cells.g.length = cells.h.length = at;
+  points.length = cells.g.length = cells.h.length = at;
   if (runs) {
     // The grid discards deep ocean. Keep a rim of real sites closer than the outside clipping sites.
     const { width: w, height: h } = options.map.graph;
@@ -196,7 +199,7 @@ export function refineLand(
       const flags = covered[Math.floor(y / sy) * width + Math.floor(x / sx)];
       if (flags & 3) return;
       const parent = Grid.findCell(x, y);
-      cells.p.push([x, y]);
+      points.push(x, y);
       cells.g.push(parent);
       const h = grid.cells.h[parent];
       cells.h.push(flags & 4 ? Math.max(20, h) : Math.min(19, h));
@@ -226,10 +229,7 @@ export function refineLand(
       for (let dy = -radius; dy <= radius; dy++) {
         const seed = i * 9 + (dx + 1) * 3 + dy + 1;
         const k = radius ? jitterWidth / 3 : jitterWidth;
-        cells.p.push([
-          x + (dx * sx) / 3 + jitter(seed + 0.17) * k * sx,
-          y + (dy * sy) / 3 + jitter(seed + 0.53) * k * sy
-        ]);
+        points.push(x + (dx * sx) / 3 + jitter(seed + 0.17) * k * sx, y + (dy * sy) / 3 + jitter(seed + 0.53) * k * sy);
         cells.g.push(parent);
         cells.h.push(height);
       }

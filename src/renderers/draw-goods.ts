@@ -1,6 +1,7 @@
 import { Goods } from "@/model/economy/goods-generator";
 import { Output } from "@/model/economy/output";
 import { Production } from "@/model/economy/production-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -257,7 +258,7 @@ function buildResourceIcons(shown: Set<number>): void {
     if (!good) continue;
 
     const burg = pack.burgs[pack.cells.burg?.[cellId] || 0];
-    const [x, y] = burg?.i && !burg.removed ? [burg.x, burg.y] : pack.cells.p[cellId];
+    const [x, y] = burg?.i && !burg.removed ? [burg.x, burg.y] : cellPoint(pack.cells, cellId);
     resourceIcons.push({
       cellId,
       x,

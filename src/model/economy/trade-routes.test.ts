@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { toXY } from "@/model/graph/mesh";
 import { TradeRoutesModule } from "./trade-routes";
 
 // five cells on a line, 10 units apart; cell 4 is a market center's burg
@@ -6,7 +7,7 @@ const line = (routes: Record<number, Record<number, number>>, groups: string[]) 
   cells: {
     h: [30, 30, 30, 30, 30],
     burg: [0, 0, 0, 0, 1],
-    p: [0, 10, 20, 30, 40].map(x => [x, 0]),
+    xy: toXY([0, 10, 20, 30, 40].map((x): [number, number] => [x, 0])),
     routes
   },
   routes: groups.map((group, i) => ({ i, group })),
@@ -35,7 +36,10 @@ describe("TradeRoutes.search", () => {
       { 0: { 1: 0 }, 1: { 0: 0, 2: 0, 12: 1 }, 2: { 1: 0, 3: 0 }, 3: { 2: 0, 12: 1 }, 12: { 1: 1, 3: 1 } },
       ["roads", "searoutes"]
     ) as any;
-    globalThis.pack.cells.p[12] = [20, 5];
+    const xy = new Float64Array(26);
+    xy.set(pack.cells.xy);
+    xy.set([20, 5], 24);
+    pack.cells.xy = xy;
     const { search, endState } = tradeRoutes.search(0, 3);
     expect(endState).toBe(6); // arriving by land
     expect(search.cost[endState]).toBe(30);

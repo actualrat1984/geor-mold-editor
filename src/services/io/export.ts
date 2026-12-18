@@ -2,6 +2,7 @@ import type { Selection } from "d3";
 import { select } from "d3";
 import { MapGLLayers } from "@/geor/gl/map-gl";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors, cellPoint, cellVertices, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { type IconSetId, IconSets } from "@/model/icon-sets";
 import { Icons } from "@/model/icons";
 import { Rivers } from "@/model/physical/river-generator";
@@ -794,18 +795,18 @@ function saveGeoJsonCells(): void {
     return rn(r + u);
   };
 
-  const getHeight = (i: number) => parseInt(getFriendlyHeight(cells.p[i], pack, grid), 10);
+  const getHeight = (i: number) => parseInt(getFriendlyHeight(cellPoint(cells, i), pack, grid), 10);
 
   function getCellCoordinates(cellVertices: number[]) {
     const coordinates = cellVertices.map(vertex => {
-      const [x, y] = vertices.p[vertex];
+      const [x, y] = vertexPoint(vertices, vertex);
       return toGeoCoordinates(x, y);
     });
     return [[...coordinates, coordinates[0]]];
   }
 
   cells.i.forEach(i => {
-    const coordinates = getCellCoordinates(cells.v[i]);
+    const coordinates = getCellCoordinates(cellVertices(cells, i));
     const height = getHeight(i);
     const biome = cells.biome[i];
     const type = pack.features[cells.f[i]].type;
@@ -814,7 +815,7 @@ function saveGeoJsonCells(): void {
     const province = cells.province[i];
     const culture = cells.culture[i];
     const religion = cells.religion[i];
-    const neighbors = cells.c[i];
+    const neighbors = cellNeighbors(cells, i);
 
     const properties = { id: i, height, biome, type, population, state, province, culture, religion, neighbors };
     const feature = { type: "Feature", geometry: { type: "Polygon", coordinates }, properties };
@@ -898,7 +899,7 @@ function saveGeoJsonZones(): void {
       if (checkedCells.has(cellId)) continue;
 
       // Check if this cell is on the boundary (has a neighbor outside the zone)
-      const neighbors = cells.c[cellId];
+      const neighbors = cellNeighbors(cells, cellId);
       const onBorder = neighbors.some(ofDifferentType);
       if (!onBorder) continue;
 
@@ -909,12 +910,10 @@ function saveGeoJsonZones(): void {
       }
 
       // Find a starting vertex that's on the boundary
-      const cellVertices = cells.v[cellId];
       let startingVertex = null;
 
-      for (const vertexId of cellVertices) {
-        const vertexCells = vertices.c[vertexId];
-        if (vertexCells.some(ofDifferentType)) {
+      for (const vertexId of cellVertices(cells, cellId)) {
+        if (vertexCells(vertices, vertexId).some(ofDifferentType)) {
           startingVertex = vertexId;
           break;
         }
@@ -936,7 +935,7 @@ function saveGeoJsonZones(): void {
       // Convert vertex chain to coordinates
       const coordinates: number[][] = [];
       for (const vertexId of vertexChain) {
-        const [x, y] = vertices.p[vertexId];
+        const [x, y] = vertexPoint(vertices, vertexId);
         coordinates.push(toGeoCoordinates(x, y));
       }
 

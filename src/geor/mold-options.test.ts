@@ -26,6 +26,15 @@ describe("Ge'or mold record in a .map file", () => {
     expect(options.map.geor).toEqual(geor);
   });
 
+  it("keeps the planet's 8 × 8 land subdivision, and refuses more", () => {
+    globalThis.options = Options.getDefaultOptions();
+    const map = Options.getDefaultOptions().map;
+    Options.applyLoaded(JSON.parse(JSON.stringify({ ...map, graph: { ...map.graph, landSubdivision: 8 } })));
+    expect(options.map.graph.landSubdivision).toBe(8);
+    Options.applyLoaded(JSON.parse(JSON.stringify({ ...map, graph: { ...map.graph, landSubdivision: 9 } })));
+    expect(options.map.graph.landSubdivision).not.toBe(9);
+  });
+
   it("upgrades old default/capped zoom limits (20, 50, 60, 200, 400, 2000) once to 5000 and preserves user-picked limits afterwards", () => {
     localStorage.clear();
     for (const oldMax of [20, 50, 60, 200, 400, 2000]) {

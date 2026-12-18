@@ -7,6 +7,7 @@
 // for the editors; exports show them again. Rivers, lakes, coastlines, names and icons stay SVG on top.
 
 import { color as d3color } from "d3";
+import { listOf } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import { getReliefShapes } from "@/renderers/draw-relief-icons";
 import { getRiversRevision } from "@/renderers/draw-rivers";
@@ -417,19 +418,24 @@ class MapGL {
     const gl = this.gl!;
     const { cells, vertices } = pack;
     const { width, height } = options.map.graph;
-    const { zones, ids, total } = groupCells(cells.p, cells.v, vertices.p, width, height);
+    const { zones, ids, total } = groupCells(cells.xy, cells.v, vertices.xy, width, height);
     this.zones = zones;
     this.stats.zones = zones.length;
     this.stats.totalVertices = total;
     const data = new Float32Array(total * 3);
     const offsets = zones.map(z => z.first * 3);
+    const { offsets: rings, values: ring } = cells.v;
+    const vxy = vertices.xy;
     for (const i of cells.i) {
       let at = offsets[ids[i]];
-      const ring = cells.v[i];
-      const [ax, ay] = vertices.p[ring[0]];
-      for (let k = 1; k < ring.length - 1; k++) {
-        const [bx, by] = vertices.p[ring[k]];
-        const [cx, cy] = vertices.p[ring[k + 1]];
+      const first = rings[i];
+      const ax = vxy[2 * ring[first]];
+      const ay = vxy[2 * ring[first] + 1];
+      for (let k = first + 1; k < rings[i + 1] - 1; k++) {
+        const bx = vxy[2 * ring[k]];
+        const by = vxy[2 * ring[k] + 1];
+        const cx = vxy[2 * ring[k + 1]];
+        const cy = vxy[2 * ring[k + 1] + 1];
         data[at++] = ax;
         data[at++] = ay;
         data[at++] = i;
@@ -460,8 +466,9 @@ class MapGL {
       const { cellsX, cellsY, cells: terrain } = grid;
       const depth = terrain.h.map((h, i) => {
         let sum = Math.min(h, 19);
-        for (const n of terrain.c[i]) sum += Math.min(terrain.h[n], 19);
-        return Math.round((255 * sum) / (19 * (terrain.c[i].length + 1)));
+        const neighbors = listOf(terrain.c, i);
+        for (const n of neighbors) sum += Math.min(terrain.h[n], 19);
+        return Math.round((255 * sum) / (19 * (neighbors.length + 1)));
       });
       this.texture("depth", gl.R8, gl.RED, gl.UNSIGNED_BYTE, cellsX, cellsY, depth);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);

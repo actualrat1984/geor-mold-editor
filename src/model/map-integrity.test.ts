@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import "./graph/pack-generator";
 import "./economy/routes-generator";
 import "./story/journeys/transports-generator";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { type IntegrityRule, MapIntegrity } from "./map-integrity";
 
 // cells 0 and 1 lie on a line; cell 2 borders cell 1 only
@@ -18,12 +19,12 @@ function check(
   globalThis.pack = {
     cells: {
       i: [0, 1, 2],
-      c: [[1], [0, 2], [1]],
-      p: [
+      c: toLists([[1], [0, 2], [1]]),
+      xy: toXY([
         [0, 0],
         [10, 0],
         [10, 8]
-      ],
+      ]),
       h: [30, 30, 30],
       f: [1, 1, 1],
       burg: [0, 0, 0],

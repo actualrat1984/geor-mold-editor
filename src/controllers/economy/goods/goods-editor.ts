@@ -5,6 +5,7 @@ import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
 import { Output } from "@/model/economy/output";
 import { Production } from "@/model/economy/production-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { States } from "@/model/political/states-generator";
@@ -407,7 +408,7 @@ function getProducers(goodId: number): Producer[] {
     units.flatMap((amount, id) => {
       const region = list[id];
       if (!amount || !region || region.removed) return [];
-      const [x, y] = region.pole ?? cells.p[region.center ?? neutralCell];
+      const [x, y] = region.pole ?? cellPoint(cells, region.center ?? neutralCell);
       return [{ type, name: region.name, units: amount, x, y }];
     });
   const burgProducers = burgs.flatMap(burg => {

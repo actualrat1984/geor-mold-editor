@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toXY } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import { getLabelsData, getLabelsIndex } from "./label-data";
 
@@ -6,7 +7,7 @@ const fitStateLabel = vi.hoisted(() => vi.fn(() => ({ pathPoints: [[1, 1]], text
 vi.mock("./fit-state-label", () => ({ fitStateLabel }));
 
 // river.cells carries -1 as a sentinel for "runs off the map edge" (see river-generator,
-// which resolves it with projectToNearestEdge). Cell -1 has no entry in pack.cells.p.
+// which resolves it with projectToNearestEdge). Cell -1 has no entry in fromXY(pack.cells.xy).
 const CELL_POINTS: [number, number][] = [
   [0, 0],
   [10, 10],
@@ -22,7 +23,7 @@ function stubPack(rivers: unknown[]): void {
     burgs: [],
     routes: [],
     rivers,
-    cells: { p: CELL_POINTS }
+    cells: { xy: toXY(CELL_POINTS) }
   } as any;
   options.map.labels.groups = [];
   // the label path is not under test here; only the anchor is

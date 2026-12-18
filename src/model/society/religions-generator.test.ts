@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Names } from "./names/names-generator";
 import type { Religion } from "./religions-generator";
 import { Religions as ReligionsModule } from "./religions-generator";
@@ -27,13 +28,13 @@ describe("ReligionsModule origins", () => {
     globalThis.pack = {
       cultures: [],
       cells: {
-        c: [[1], [0, 2], [1, 3], [2]],
-        p: [
+        c: toLists([[1], [0, 2], [1, 3], [2]]),
+        xy: toXY([
           [0, 0],
           [1, 0],
           [2, 0],
           [3, 0]
-        ]
+        ])
       }
     } as any;
   });
@@ -215,7 +216,7 @@ describe("ReligionsModule origins", () => {
   });
 
   it("does not add a transitive origin cycle through a generated religion", () => {
-    globalThis.pack.cells.c = [[1], [0, 2], [1]];
+    globalThis.pack.cells.c = toLists([[1], [0, 2], [1]]);
     const religions = [
       { i: 0, name: "No religion" },
       {
@@ -372,13 +373,13 @@ describe("ReligionsModule ancestral folk religions", () => {
     globalThis.pack = {
       cells: {
         i: [0, 1, 2, 3],
-        c: [[1], [0, 2], [1, 3], [2]],
-        p: [
+        c: toLists([[1], [0, 2], [1, 3], [2]]),
+        xy: toXY([
           [0, 0],
           [1, 0],
           [2, 0],
           [3, 0]
-        ],
+        ]),
         culture: Uint16Array.from([1, 1, 2, 3]),
         state: Uint16Array.from([0, 0, 0, 0]),
         burg: Uint16Array.from([0, 0, 0, 0]),

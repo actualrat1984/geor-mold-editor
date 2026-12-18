@@ -1,6 +1,7 @@
 import type { AddedLabel } from "@/model/annotations/added-labels";
 import type { Label, LabelType } from "@/model/annotations/labels-generator";
 import type { Route } from "@/model/economy/routes-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import type { River } from "@/model/physical/river-generator";
 import { Rivers } from "@/model/physical/river-generator";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -71,7 +72,7 @@ function buildProvinceLabel(province: Province): LabelData | undefined {
     text: province.label?.text ?? province.name,
     type: "province",
     group: province.label?.group || "province",
-    anchor: province.pole || pack.cells.p[province.center],
+    anchor: province.pole || cellPoint(pack.cells, province.center),
     pathPoints: getCustomPath(province.label)
   };
 }
@@ -104,7 +105,7 @@ function buildStateLabel(state: State, geometry: boolean): LabelData | undefined
     group,
     text,
     fontSize: state.label?.fontSize ?? fitted?.fontSize,
-    anchor: state.pole || pack.cells.p[state.center],
+    anchor: state.pole || cellPoint(pack.cells, state.center),
     pathPoints: customPath ?? fitted?.pathPoints
   };
 }
@@ -205,6 +206,6 @@ function getMiddlePoint(points: number[][]): Point {
 // river.cells uses -1 for a cell past the map edge, and it has no entry in cells.p
 function getMiddleCellPoint(cells: number[]): Point | undefined {
   const onMap = cells.filter(cellId => cellId >= 0);
-  const point = pack.cells.p[onMap[Math.floor(onMap.length / 2)]];
+  const point = cellPoint(pack.cells, onMap[Math.floor(onMap.length / 2)]);
   return point && [point[0], point[1]];
 }

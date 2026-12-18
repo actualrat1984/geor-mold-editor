@@ -7,6 +7,7 @@ import { Production } from "@/model/economy/production-generator";
 import { Routes } from "@/model/economy/routes-generator";
 import { Taxes } from "@/model/economy/taxes";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors, cellPoint, cellVertices, hasPoint, listOf, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Features } from "@/model/physical/features-generator";
@@ -144,10 +145,10 @@ class MapRestorationModule {
 
   /** capture the map before its graph is rebuilt */
   snapshot(shallowGeometry = false): MapSnapshot {
-    const { p } = pack.cells;
+    const cellsN = pack.cells.xy.length >> 1;
     // a damaged map can hold ids beyond its graph: such a river cannot be followed and is dropped
     const riverAnchors = pack.rivers.map(river =>
-      river.points || river.cells.every(cell => cell === -1 || p[cell])
+      river.points || river.cells.every(cell => cell === -1 || (cell >= 0 && cell < cellsN))
         ? Rivers.getRiverPoints(river.cells, river.points ?? null)
         : []
     );
@@ -203,23 +204,29 @@ class MapRestorationModule {
   }
 
   private linkCells(parent: PackedGraph, inverse: Projection, radius: number): CellLinks {
-    type Entry = [number, number, number];
-    const all: Entry[] = [];
-    const land: Entry[] = [];
-    const water: Entry[] = [];
-    parent.cells.p.forEach(([x, y], cell) => {
-      all.push([x, y, cell]);
-      (isWater(cell, parent) ? water : land).push([x, y, cell]);
-    });
-    const [allTree, landTree, waterTree] = [all, land, water].map(entries => quadtree<Entry>(entries));
+    const { xy } = parent.cells;
+    const all: number[] = [];
+    const land: number[] = [];
+    const water: number[] = [];
+    for (let cell = 0; cell < parent.cells.i.length; cell++) {
+      all.push(cell);
+      (isWater(cell, parent) ? water : land).push(cell);
+    }
+    // cell ids as data: a quadtree of millions of cells without an array per cell
+    const [allTree, landTree, waterTree] = [all, land, water].map(ids =>
+      quadtree<number>()
+        .x(cell => xy[2 * cell])
+        .y(cell => xy[2 * cell + 1])
+        .addAll(ids)
+    );
 
     const n = pack.cells.i.length;
     const under = new Int32Array(n).fill(-1);
     const sameType = new Int32Array(n).fill(-1);
     for (let cell = 0; cell < n; cell++) {
-      const [x, y] = inverse(...pack.cells.p[cell]);
-      under[cell] = allTree.find(x, y)?.[2] ?? -1;
-      sameType[cell] = (isWater(cell, pack) ? waterTree : landTree).find(x, y, radius)?.[2] ?? -1;
+      const [x, y] = inverse(...cellPoint(pack.cells, cell));
+      under[cell] = allTree.find(x, y) ?? -1;
+      sameType[cell] = (isWater(cell, pack) ? waterTree : landTree).find(x, y, radius) ?? -1;
     }
     return { under, sameType };
   }
@@ -246,7 +253,7 @@ class MapRestorationModule {
 
   /** the projected center of a snapshot cell; none for an id a damaged map holds beyond its graph */
   private projectPoint(parent: PackedGraph, cell: number | undefined, projection: Projection) {
-    const point = cell === undefined ? undefined : parent.cells.p[cell];
+    const point = cell === undefined || !hasPoint(parent.cells, cell) ? undefined : cellPoint(parent.cells, cell);
     return point && projection(...point);
   }
 
@@ -255,7 +262,7 @@ class MapRestorationModule {
     const under = this.findCell(x, y);
     const point = this.projectPoint(parent, cell, projection);
     const projected = point && this.findCell(...point);
-    return projected === under || pack.cells.c[under].includes(projected!) ? projected! : under;
+    return projected === under || cellNeighbors(pack.cells, under).includes(projected!) ? projected! : under;
   }
 
   /**
@@ -264,7 +271,7 @@ class MapRestorationModule {
    * that line crosses it, so the path is drawn as before, else at its center
    */
   private fillPathGaps(points: [number, number, number][]): [number, number, number][] {
-    const { p } = pack.cells;
+    const { xy } = pack.cells;
     const filled = [points[0]];
     for (let k = 1; k < points.length; k++) {
       const [x0, y0, from] = points[k - 1];
@@ -273,9 +280,10 @@ class MapRestorationModule {
       let t = 0;
       for (const cell of this.findCellsBetween(from, to)) {
         // where the cell is nearest the line, never back along it
-        t = Math.max(t, Math.min(1, ((p[cell][0] - x0) * dx + (p[cell][1] - y0) * dy) / (dx * dx + dy * dy || 1)));
+        const [px, py] = [xy[2 * cell], xy[2 * cell + 1]];
+        t = Math.max(t, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1)));
         const [x, y] = [rn(x0 + t * dx, 2), rn(y0 + t * dy, 2)];
-        filled.push(this.findCell(x, y) === cell ? [x, y, cell] : [...p[cell], cell]);
+        filled.push(this.findCell(x, y) === cell ? [x, y, cell] : [px, py, cell]);
       }
       filled.push(points[k]);
     }
@@ -284,14 +292,14 @@ class MapRestorationModule {
 
   /** the cells between two cells, none if they are neighbors: a greedy walk toward the target, else a search */
   private findCellsBetween(from: number, to: number): number[] {
-    const { c, p } = pack.cells;
-    const reached = (cell: number) => cell === to || c[cell].includes(to);
-    const toTarget = (cell: number) => (p[cell][0] - p[to][0]) ** 2 + (p[cell][1] - p[to][1]) ** 2;
+    const { c, xy } = pack.cells;
+    const reached = (cell: number) => cell === to || listOf(c, cell).includes(to);
+    const toTarget = (cell: number) => (xy[2 * cell] - xy[2 * to]) ** 2 + (xy[2 * cell + 1] - xy[2 * to + 1]) ** 2;
 
     const walk: number[] = [];
     let cell = from;
     while (!reached(cell)) {
-      const next = c[cell].reduce((best, neighbor) => (toTarget(neighbor) < toTarget(best) ? neighbor : best));
+      const next = listOf(c, cell).reduce((best, neighbor) => (toTarget(neighbor) < toTarget(best) ? neighbor : best));
       if (toTarget(next) >= toTarget(cell)) break; // stuck at the map edge, where the graph has no boundary points
       cell = next;
       walk.push(cell);
@@ -300,7 +308,7 @@ class MapRestorationModule {
 
     const previous = new Map<number, number>([[cell, -1]]);
     for (let queue = [cell], head = 0; head < queue.length && !reached(queue[head]); head++) {
-      for (const neighbor of c[queue[head]]) {
+      for (const neighbor of listOf(c, queue[head])) {
         if (previous.has(neighbor)) continue;
         previous.set(neighbor, queue[head]);
         queue.push(neighbor);
@@ -393,10 +401,10 @@ class MapRestorationModule {
     if (outlet) filled.push(outlet);
     const course = cutLoops(filled);
     if (course.length < 2) return null;
-    const { p } = pack.cells;
+    const { xy } = pack.cells;
     // a course through the cell centers keeps no points, as when it is generated
     const centered =
-      !river.points && course.every(([x, y, cell]) => cell === -1 || (x === p[cell][0] && y === p[cell][1]));
+      !river.points && course.every(([x, y, cell]) => cell === -1 || (x === xy[2 * cell] && y === xy[2 * cell + 1]));
     const points = centered ? river.points : course.map(([x, y]): Point => [x, y]);
     const cells = course.map(([, , cell]) => cell);
 
@@ -715,7 +723,7 @@ class MapRestorationModule {
     }
     const findLandCell = createAvailableLandCellFinder({
       h: cells.h.map((height, cell) => (taken.has(cell) ? 0 : height)),
-      p: cells.p
+      xy: cells.xy
     });
     for (const [x, y, burgId] of displaced) {
       const cell = findLandCell(x, y);
@@ -736,9 +744,9 @@ class MapRestorationModule {
       const haven = cells.haven[cell];
       const under = this.findCell(x, y);
       const moved = under !== cell;
-      if (moved && !cells.c[under].includes(cell)) strayed.add(burg.i);
+      if (moved && !cellNeighbors(cells, under).includes(cell)) strayed.add(burg.i);
       const port = burg.port && Burgs.getPortWater(cell);
-      const [bx, by] = !moved ? [x, y] : port && haven ? this.getEdgePoint(cell, haven) : cells.p[cell];
+      const [bx, by] = !moved ? [x, y] : port && haven ? this.getEdgePoint(cell, haven) : cellPoint(cells, cell);
       const population = rn(burg.population! * scale, 4);
       const culture = this.keptCulture(burg.culture);
       const restored = { ...burg, cell, x: bx, y: by, feature: cells.f[cell], port, population, culture };
@@ -751,16 +759,16 @@ class MapRestorationModule {
 
   private getEdgePoint(cell: number, neighbor: number): Point {
     const { cells, vertices } = pack;
-    const [x0, y0] = cells.p[cell];
-    const [v1, v2] = cells.v[cell].filter(vertex => vertices.c[vertex].includes(neighbor));
-    const [x1, y1] = vertices.p[v1];
-    const [x2, y2] = vertices.p[v2];
+    const [x0, y0] = cellPoint(cells, cell);
+    const [v1, v2] = cellVertices(cells, cell).filter(vertex => vertexCells(vertices, vertex).includes(neighbor));
+    const [x1, y1] = vertexPoint(vertices, v1);
+    const [x2, y2] = vertexPoint(vertices, v2);
     return [rn(x0 + 0.95 * ((x1 + x2) / 2 - x0), 2), rn(y0 + 0.95 * ((y1 + y2) / 2 - y0), 2)];
   }
 
   private restoreStates(parent: PackedGraph, projection: Projection, strayed: Set<number>) {
     const { cells, burgs } = pack;
-    const nearestLand = createAvailableLandCellFinder({ h: cells.h, p: cells.p });
+    const nearestLand = createAvailableLandCellFinder({ h: cells.h, xy: cells.xy });
     for (const state of parent.states) {
       if (!state.i || state.removed) continue;
       const capital = burgs[state.capital];
@@ -805,7 +813,7 @@ class MapRestorationModule {
         state.capital = 0;
         const successor = this.findMostPopulous(burg => burg.state === state.i)?.i;
         const center = () => this.keepCenter(parent, projection, state.center, cells.state, state.i, state.pole);
-        Burgs.placeCapital(successor ?? Burgs.add(...cells.p[center()]));
+        Burgs.placeCapital(successor ?? Burgs.add(...cellPoint(cells, center())));
       }
       state.center = burgs[state.capital].cell;
 
@@ -817,8 +825,8 @@ class MapRestorationModule {
         const cell = !regiment.n && cells.h[kept] < 20 ? (nearestLand(x, y) ?? kept) : kept;
         const [baseX, baseY] = projection(regiment.bx, regiment.by);
         const moved = cell !== kept; // a stranded regiment and its base go to its new land
-        const [rx, ry] = moved ? cells.p[cell] : [rn(x, 2), rn(y, 2)];
-        const [bx, by] = !moved && this.isInMap(baseX, baseY) ? [rn(baseX, 2), rn(baseY, 2)] : cells.p[cell];
+        const [rx, ry] = moved ? cellPoint(cells, cell) : [rn(x, 2), rn(y, 2)];
+        const [bx, by] = !moved && this.isInMap(baseX, baseY) ? [rn(baseX, 2), rn(baseY, 2)] : cellPoint(cells, cell);
         const children = regiment.children?.map(restoreRegiment);
         return { ...regiment, cell, x: rx, y: ry, bx, by, ...(children && { children }) };
       };
@@ -1135,19 +1143,21 @@ function matchOverlaps(
  * A finder that gives each request the nearest land cell no earlier request took,
  * so no two burgs share a cell. Undefined when no land cell is left
  */
-export const createAvailableLandCellFinder = (cells: { h: ArrayLike<number>; p: readonly Point[] }) => {
-  const landPoints: [number, number, number][] = [];
-  for (let i = 0; i < cells.p.length; i++) {
-    if (cells.h[i] >= 20) landPoints.push([cells.p[i][0], cells.p[i][1], i]);
-  }
+export const createAvailableLandCellFinder = (cells: { h: ArrayLike<number>; xy: Float64Array }) => {
+  const { xy } = cells;
+  const land: number[] = [];
+  for (let i = 0; i < xy.length >> 1; i++) if (cells.h[i] >= 20) land.push(i);
 
-  const availableLand = quadtree<[number, number, number]>(landPoints);
+  const availableLand = quadtree<number>()
+    .x(i => xy[2 * i])
+    .y(i => xy[2 * i + 1])
+    .addAll(land);
   return (x: number, y: number): number | undefined => {
-    const point = availableLand.find(x, y);
-    if (!point) return;
+    const cell = availableLand.find(x, y);
+    if (cell === undefined) return;
 
-    availableLand.remove(point);
-    return point[2];
+    availableLand.remove(cell);
+    return cell;
   };
 };
 

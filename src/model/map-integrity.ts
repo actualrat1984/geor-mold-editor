@@ -1,6 +1,7 @@
 // Checks that every stored cell id and every link between entities still holds. A broken id never throws
 
 import { Routes } from "@/model/economy/routes-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Transports } from "@/model/story/journeys/transports-generator";
 import { isWater } from "@/utils/height-utils";
@@ -91,7 +92,7 @@ class MapIntegrityModule {
     const valid = (cell: unknown): cell is number =>
       Number.isInteger(cell) && (cell as number) >= 0 && (cell as number) < n;
     const land = (cell: number) => valid(cell) && !isWater(cell, pack);
-    const neighbors = (a: number, b: number) => a === b || cells.c[a]?.includes(b);
+    const neighbors = (a: number, b: number) => a === b || cellNeighbors(cells, a)?.includes(b);
     // a meandered point carries the cell of the anchor before it, but bends toward the next cell of the path
     const offPath = (points: number[][]) => {
       let ahead = -1;

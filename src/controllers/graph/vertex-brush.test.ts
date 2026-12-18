@@ -1,6 +1,7 @@
 import { polygonArea } from "d3";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GraphOverride } from "@/model/graph/graph-override";
+import { cellPolygon, toLists, toVertexCells, toVertexNeighbors, toXY, vertexPoint } from "@/model/graph/mesh";
 import type { Point } from "@/types/global";
 import { isSimple, VertexBrush } from "./vertex-brush";
 
@@ -8,30 +9,30 @@ import { isSimple, VertexBrush } from "./vertex-brush";
 const createGraph = () => ({
   cells: {
     i: [0],
-    p: [[20, 20]],
-    v: [[0, 1, 2, 3]],
+    xy: toXY([[20, 20]]),
+    v: toLists([[0, 1, 2, 3]]),
     f: [1],
     area: new Uint16Array(1)
   },
   vertices: {
-    p: [
+    xy: toXY([
       [10, 10],
       [30, 10],
       [30, 30],
       [10, 30]
-    ] as Point[],
-    c: [[0], [0], [0], [0]],
-    v: [
+    ] as Point[]),
+    c: toVertexCells([[0], [0], [0], [0]]),
+    v: toVertexNeighbors([
       [3, 1],
       [0, 2],
       [1, 3],
       [2, 0]
-    ]
+    ])
   },
   features: [0, { i: 1, vertices: [0, 1, 2, 3] }]
 });
 
-const polygon = (cell: number) => pack.cells.v[cell].map(id => pack.vertices.p[id]);
+const polygon = (cell: number) => cellPolygon(pack.cells, pack.vertices, cell);
 
 beforeEach(() => {
   globalThis.pack = createGraph() as unknown as typeof globalThis.pack;
@@ -78,7 +79,7 @@ describe("VertexBrush", () => {
 
     expect(brush.move([30, 38])).toBe(true);
 
-    const [x, y] = pack.vertices.p[1];
+    const [x, y] = vertexPoint(pack.vertices, 1);
     expect(x).toBe(30);
     expect(y).toBeGreaterThan(10);
     expect(y).toBeLessThan(30);

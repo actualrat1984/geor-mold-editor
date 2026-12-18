@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { highlightElement, highlightEmblemElement } from "./highlight";
 
 describe("highlightEmblemElement", () => {
@@ -12,10 +13,10 @@ describe("highlightEmblemElement", () => {
     globalThis.pack = {
       cells: {
         i: Uint16Array.from([0]),
-        p: [[0, 0]],
+        xy: toXY([[0, 0]]),
         state: Uint16Array.from([1]),
         province: Uint16Array.from([0]),
-        c: [[1]]
+        c: toLists([[1]])
       }
     } as unknown as typeof globalThis.pack;
 

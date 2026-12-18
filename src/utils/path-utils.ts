@@ -1,5 +1,15 @@
 import { type CurveFactory, line } from "d3";
 import polylabel from "polylabel";
+import {
+  cellNeighbors,
+  cellVertices,
+  type Lists,
+  listCount,
+  vertexCells,
+  vertexCount,
+  vertexNeighbors,
+  vertexPoint
+} from "@/model/graph/mesh";
 import type { Vertices } from "@/model/graph/voronoi";
 import type { Point } from "@/types/global";
 import type { PackedGraph } from "../types/packed-graph";
@@ -14,7 +24,7 @@ import { rn } from "./number-utils";
  * @returns {string} SVG path data for the filled shape.
  */
 const getFillPath = (vertices: Vertices, vertexChain: number[]): string => {
-  const points = vertexChain.map(vertexId => vertices.p[vertexId]);
+  const points = vertexChain.map(vertexId => vertexPoint(vertices, vertexId));
   const firstPoint = points.shift();
   return `M${firstPoint} L${points.join(" ")} Z`;
 };
@@ -44,7 +54,7 @@ const getBorderPath = (
     lastOperation = operation;
 
     const command = operation === "L" && operation === lastOperation ? "" : operation;
-    return ` ${command}${vertices.p[vertexId]}`;
+    return ` ${command}${vertexPoint(vertices, vertexId)}`;
   });
 
   return path.join("").trim();
@@ -78,8 +88,8 @@ const restorePath = (exit: number, start: number, from: number[]): number[] => {
 type IsolineGraph = {
   cells: {
     i: Iterable<number> & ArrayLike<number>;
-    c: number[][];
-    v: number[][];
+    c: Lists;
+    v: Lists;
     f: ArrayLike<number>;
     h: ArrayLike<number>;
     b: ArrayLike<number | boolean>;
@@ -132,14 +142,16 @@ export const getIsolines = (
     const ofSameType = (cellId: number) => getType(cellId) === type;
     const ofDifferentType = (cellId: number) => getType(cellId) !== type;
 
-    const onborderCell = cells.c[cellId].find(ofDifferentType);
+    const onborderCell = cellNeighbors(cells, cellId).find(ofDifferentType);
     if (onborderCell === undefined) continue;
 
     // check if inner lake. Note there is no shoreline for grid features
     const feature = features[cells.f[onborderCell]];
     if (feature.type === "lake" && feature.shoreline?.every(ofSameType)) continue;
 
-    const startingVertex = cells.v[cellId].find((v: number) => vertices.c[v].some(ofDifferentType));
+    const startingVertex = cellVertices(cells, cellId).find((v: number) =>
+      vertexCells(vertices, v).some(ofDifferentType)
+    );
     if (startingVertex === undefined) throw new Error(`Starting vertex for cell ${cellId} is not found`);
 
     const vertexChain = connectVertices({
@@ -172,7 +184,7 @@ export const getIsolines = (
 
     if (options.polygons) {
       if (!isolines[type].polygons) isolines[type].polygons = [];
-      isolines[type].polygons.push(vertexChain.map(vertexId => vertices.p[vertexId]));
+      isolines[type].polygons.push(vertexChain.map(vertexId => vertexPoint(vertices, vertexId)));
     }
 
     if (options.fill) {
@@ -182,13 +194,15 @@ export const getIsolines = (
 
     if (options.waterGap) {
       if (!isolines[type].waterGap) isolines[type].waterGap = "";
-      const isLandVertex = (vertexId: number): boolean => vertices.c[vertexId].every((i: number) => cells.h[i] >= 20);
+      const isLandVertex = (vertexId: number): boolean =>
+        vertexCells(vertices, vertexId).every((i: number) => cells.h[i] >= 20);
       isolines[type].waterGap = isolines[type].waterGap + getBorderPath(vertices, vertexChain, isLandVertex);
     }
 
     if (options.halo) {
       if (!isolines[type].halo) isolines[type].halo = "";
-      const isBorderVertex = (vertexId: number): boolean => vertices.c[vertexId].some((i: number) => cells.b[i]);
+      const isBorderVertex = (vertexId: number): boolean =>
+        vertexCells(vertices, vertexId).some((i: number) => cells.b[i]);
       isolines[type].halo = isolines[type].halo + getBorderPath(vertices, vertexChain, isBorderVertex);
     }
   }
@@ -209,7 +223,7 @@ export const getVertexPath = (cellsArray: number[], packedGraph: PackedGraph = {
   const ofSameType = (cellId: number) => cellsObj[cellId];
   const ofDifferentType = (cellId: number) => !cellsObj[cellId];
 
-  const checkedCells = new Uint8Array(cells.c.length);
+  const checkedCells = new Uint8Array(listCount(cells.c));
   const addToChecked = (cellId: number) => {
     checkedCells[cellId] = 1;
   };
@@ -219,7 +233,7 @@ export const getVertexPath = (cellsArray: number[], packedGraph: PackedGraph = {
   for (const cellId of cellsArray) {
     if (isChecked(cellId)) continue;
 
-    const onborderCell = cells.c[cellId].find(ofDifferentType);
+    const onborderCell = cellNeighbors(cells, cellId).find(ofDifferentType);
     if (onborderCell === undefined) continue;
 
     const feature = packedGraph.features[cells.f[onborderCell]];
@@ -227,7 +241,9 @@ export const getVertexPath = (cellsArray: number[], packedGraph: PackedGraph = {
       if (feature.shoreline.every(ofSameType)) continue; // inner lake
     }
 
-    const startingVertex = cells.v[cellId].find((v: number) => vertices.c[v].some(ofDifferentType));
+    const startingVertex = cellVertices(cells, cellId).find((v: number) =>
+      vertexCells(vertices, v).some(ofDifferentType)
+    );
     if (startingVertex === undefined) throw new Error(`Starting vertex for cell ${cellId} is not found`);
 
     const vertexChain = connectVertices({
@@ -294,7 +310,7 @@ export const connectVertices = ({
   addToChecked?: (cellId: number) => void;
   closeRing?: boolean;
 }): number[] => {
-  const MAX_ITERATIONS = vertices.c.length;
+  const MAX_ITERATIONS = vertexCount(vertices);
   const chain: number[] = []; // vertices chain to form a path
 
   let next = startingVertex;
@@ -303,18 +319,20 @@ export const connectVertices = ({
     const current = next;
     chain.push(current);
 
-    const neibCells = vertices.c[current];
-    if (addToChecked) neibCells.filter(ofSameType).forEach(addToChecked);
+    const neibCells = vertexCells(vertices, current);
+    if (addToChecked) for (const cell of neibCells) if (ofSameType(cell)) addToChecked(cell);
 
-    const [c1, c2, c3] = neibCells.map(ofSameType);
-    const [v1, v2, v3] = vertices.v[current];
+    const c1 = ofSameType(neibCells[0]);
+    const c2 = ofSameType(neibCells[1]);
+    const c3 = ofSameType(neibCells[2]);
+    const [v1, v2, v3] = vertexNeighbors(vertices, current);
 
     if (v1 !== previous && c1 !== c2) next = v1;
     else if (v2 !== previous && c2 !== c3) next = v2;
     else if (v3 !== previous && c1 !== c3) next = v3;
 
     // a hull half-edge has no opposite triangle, so `vertices.v` holds -1 for it
-    if (next < 0 || next >= vertices.c.length) {
+    if (next < 0 || next >= vertexCount(vertices)) {
       log.error("ConnectVertices: next vertex is out of bounds");
       break;
     }
@@ -360,7 +378,7 @@ export const findPath = (
     const current = queue.pop();
     if (currentCost > cost[current]) continue; // stale entry: a cheaper one was expanded already
 
-    for (const next of packedGraph.cells.c[current]) {
+    for (const next of cellNeighbors(packedGraph.cells, current)) {
       if (isExit(next, current)) {
         from[next] = current;
         return restorePath(next, start, from);
@@ -433,7 +451,12 @@ const RELAX_ITERATIONS = 4;
 const MAX_JOIN_ANGLE = Math.PI / 5;
 const MAX_JOIN_TURN = Math.PI / 5;
 
-export const meander = (cells: number[], cellPositions: Point[], options: MeanderOptions = {}) => {
+export const meander = (
+  cells: number[],
+  cellPositions: readonly Point[] | ((cell: number) => Point),
+  options: MeanderOptions = {}
+) => {
+  const position = typeof cellPositions === "function" ? cellPositions : (cell: number) => cellPositions[cell];
   const meandering = options.meandering ?? 0.5;
   const customAnchors = options.anchors;
   const bounds = options.bounds;
@@ -445,12 +468,12 @@ export const meander = (cells: number[], cellPositions: Point[], options: Meande
     if (customAnchors?.[i]) return customAnchors[i];
     if (cell === -1) {
       const prevCell = cells[i - 1];
-      const prev: Point = prevCell !== undefined && prevCell >= 0 ? cellPositions[prevCell] : [0, 0];
+      const prev: Point = prevCell !== undefined && prevCell >= 0 ? position(prevCell) : [0, 0];
       if (!bounds) return prev;
       const point = projectToNearestEdge(prev, bounds.width, bounds.height);
       return point;
     }
-    return cellPositions[cell];
+    return position(cell);
   });
 
   const points: Point[] = [];

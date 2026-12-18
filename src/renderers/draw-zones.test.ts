@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
+import { toLists } from "@/model/graph/mesh";
 import { Layer } from "@/renderers/layer";
 import { drawZones, zonesFilter } from "./draw-zones";
 
@@ -11,7 +12,7 @@ const neighbours = [[], [2], [1], [4], [3], [6], [5], [8], [7]];
 beforeEach(() => {
   document.body.innerHTML = /* html */ `<svg><g id="zones" data-layer="zones"></g></svg>`;
   globalThis.pack = {
-    cells: { c: neighbours },
+    cells: { c: toLists(neighbours) },
     zones: [
       { i: 0, name: "Invasion of Yl", type: "Invasion", color: "#ff0000", cells: [1, 2] },
       { i: 1, name: "Invasion of Ea", type: "Invasion", color: "#ff0000", cells: [3, 4] },

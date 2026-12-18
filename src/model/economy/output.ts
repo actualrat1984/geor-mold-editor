@@ -1,5 +1,6 @@
 import { sum } from "d3";
 import { DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
+import { cellNeighbors, listOf } from "@/model/graph/mesh";
 import type { Zone } from "@/model/political/zones-generator";
 import { Development } from "@/model/society/development-generator";
 import type { Good } from "@/types/economy";
@@ -31,7 +32,7 @@ class OutputModule {
   getWorkingCell(cellId: number): number {
     const { c, h, market } = pack.cells;
     if (h[cellId] >= 20) return cellId;
-    const shore = c[cellId].filter(neighbor => h[neighbor] >= 20);
+    const shore = listOf(c, cellId).filter(neighbor => h[neighbor] >= 20);
     return shore.find(neighbor => market[neighbor] === market[cellId]) ?? shore[0] ?? cellId;
   }
 
@@ -72,7 +73,7 @@ class OutputModule {
   private getCellPopulation(cellId: number): number {
     const { cells } = pack;
     if (cells.h[cellId] >= 20) return cells.pop[cellId];
-    return sum(cells.c[cellId].map(c => cells.pop[c])) || 0;
+    return sum(cellNeighbors(cells, cellId).map(c => cells.pop[c])) || 0;
   }
 
   /** Multipliers and development on the good at the cell; 0 beyond its technology */

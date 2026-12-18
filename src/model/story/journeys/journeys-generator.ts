@@ -1,6 +1,7 @@
 import { DEFAULT_JOURNEY_TYPE } from "@/data/journey-lore";
 import type { Route } from "@/model/economy/routes-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellNeighbors, cellPoint } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import type { Burg } from "@/model/political/burgs-generator";
 import { MAX_HOURS_PER_DAY, type TransportDomain, Transports } from "@/model/story/journeys/transports-generator";
@@ -552,10 +553,10 @@ class JourneysModule {
     getCost: (current: number, next: number) => number
   ): number[] | null {
     const { cells } = pack;
-    const [endX, endY] = cells.p[end];
+    const [endX, endY] = cellPoint(cells, end);
     // scaled by the cheapest possible step cost (the road discount) to stay admissible
     const heuristic = (cellId: number) =>
-      ON_ROAD_DISCOUNT * Math.hypot(cells.p[cellId][0] - endX, cells.p[cellId][1] - endY);
+      ON_ROAD_DISCOUNT * Math.hypot(cellPoint(cells, cellId)[0] - endX, cellPoint(cells, cellId)[1] - endY);
 
     const from: number[] = [];
     const gScore: number[] = [];
@@ -575,7 +576,7 @@ class JourneysModule {
       const currentG = gScore[current];
       if (currentG === undefined) continue;
 
-      for (const next of cells.c[current]) {
+      for (const next of cellNeighbors(cells, current)) {
         if (closed.has(next)) continue;
 
         const edgeCost = getCost(current, next);
@@ -675,7 +676,7 @@ class JourneysModule {
   }
 
   private getPoint(cellId: number): JourneyPoint {
-    const [x, y] = pack.cells.p[cellId];
+    const [x, y] = cellPoint(pack.cells, cellId);
     return [x, y, cellId];
   }
 
@@ -697,7 +698,7 @@ class JourneysModule {
 
   private isCoastalLand(cellId: number): boolean {
     if (!isLand(cellId, pack)) return false;
-    return (pack.cells.c[cellId] ?? []).some(neibCellId => !isLand(neibCellId, pack));
+    return (cellNeighbors(pack.cells, cellId) ?? []).some(neibCellId => !isLand(neibCellId, pack));
   }
 
   /** Land a boat can put in at: a coastal cell with a haven, or a navigable river cell */

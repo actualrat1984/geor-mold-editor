@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
 import "@/model/story/journeys/transports-generator";
+import { toXY } from "@/model/graph/mesh";
 import { MapRepair } from "./map-repair";
 
 it("unassigns each invalid cell owner from its own array only", () => {
@@ -16,7 +17,7 @@ it("unassigns each invalid cell owner from its own array only", () => {
       f: [1, 1, 1],
       routes: {}
     },
-    vertices: { p: [] },
+    vertices: { xy: toXY([]) },
     features: [0, { i: 1 }],
     states: [{ i: 0 }, { i: 1 }],
     provinces: [0],
@@ -56,7 +57,7 @@ it("removes rivers with less than 2 cells and frees their cells and lakes", () =
       f: [1, 1, 1],
       routes: {}
     },
-    vertices: { p: [] },
+    vertices: { xy: toXY([]) },
     features: [0, { i: 1, type: "lake", height: 20, inlets: [1, 2] }],
     states: [{ i: 0 }],
     provinces: [0],
@@ -94,7 +95,7 @@ it("drops river points that no longer match the river cells", () => {
       f: [1, 1, 1],
       routes: {}
     },
-    vertices: { p: [] },
+    vertices: { xy: toXY([]) },
     features: [0, { i: 1 }],
     states: [{ i: 0 }],
     provinces: [0],
@@ -142,11 +143,11 @@ it("relinks routes, markers and regiments whose cells are left from another grap
   globalThis.pack = {
     cells: {
       i: [0, 1, 2],
-      p: [
+      xy: toXY([
         [5, 5],
         [15, 5],
         [25, 5]
-      ],
+      ]),
       state: [0, 1, 1],
       province: [],
       culture: [],
@@ -156,7 +157,7 @@ it("relinks routes, markers and regiments whose cells are left from another grap
       f: [1, 1, 1],
       routes: { 0: { 1: 0 }, 1: { 0: 0, 9: 0 }, 9: { 1: 0 } }
     },
-    vertices: { p: [] },
+    vertices: { xy: toXY([]) },
     features: [0, { i: 1 }],
     states: [{ i: 0 }, { i: 1, military: [{ i: 0, cell: 9, bx: 25, by: 5, children: [{ cell: 0, bx: 25, by: 5 }] }] }],
     provinces: [0],
@@ -194,10 +195,10 @@ it("removes route links to missing cells when the route points are sound", () =>
   globalThis.pack = {
     cells: {
       i: [0, 1],
-      p: [
+      xy: toXY([
         [5, 5],
         [15, 5]
-      ],
+      ]),
       state: [0, 0],
       province: [],
       culture: [],
@@ -207,7 +208,7 @@ it("removes route links to missing cells when the route points are sound", () =>
       f: [1, 1],
       routes: { 0: { 1: 0, 999: 0 }, 1: { 0: 0 }, 999: { 0: 0 } }
     },
-    vertices: { p: [] },
+    vertices: { xy: toXY([]) },
     features: [0, { i: 1 }],
     states: [{ i: 0 }],
     provinces: [0],

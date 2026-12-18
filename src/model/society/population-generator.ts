@@ -1,4 +1,5 @@
 import { mean, sum } from "d3";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { MIN_FLUX_TO_FORM_RIVER } from "@/model/physical/river-generator";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
@@ -59,8 +60,8 @@ class PopulationModule {
       cells.s[i] = score / 5; // general population rate
 
       // add bonus for goods around, less on poor land
-      if (cells.good && (cells.good[i] || cells.c[i].some(c => cells.good[c]))) {
-        const goods = getGoodScore(i) + mean(cells.c[i].map(c => getGoodScore(c)))!;
+      if (cells.good && (cells.good[i] || cellNeighbors(cells, i).some(c => cells.good[c]))) {
+        const goods = getGoodScore(i) + mean(cellNeighbors(cells, i).map(c => getGoodScore(c)))!;
         const land = MIN_GOOD_LAND + (1 - MIN_GOOD_LAND) * Math.min(biomes[cells.biome[i]].habitability / 100, 1);
         cells.s[i] += goods * land;
       }

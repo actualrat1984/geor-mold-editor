@@ -1,5 +1,6 @@
 import { curveBasis, curveBasisClosed, line } from "d3";
 import { CONTOUR_INTERVALS } from "@/data/style-choices";
+import { type Lists, listOf } from "@/model/graph/mesh";
 import type { Point } from "@/types/global";
 import { SEA_LEVEL } from "@/utils/height-utils";
 
@@ -49,9 +50,9 @@ export function getContourLevels(step: number, extreme: number, toHeight: (value
 }
 
 /** Remove single-cell steps from the displayed surface without changing terrain data. */
-export function smoothContourHeights(heights: ArrayLike<number>, neighbors: number[][]): Float64Array {
+export function smoothContourHeights(heights: ArrayLike<number>, neighbors: Lists): Float64Array {
   return Float64Array.from(heights, (height, i) => {
-    const adjacent = neighbors[i];
+    const adjacent = listOf(neighbors, i);
     if (!adjacent.length) return height;
     const mean = adjacent.reduce((sum, cell) => sum + heights[cell], 0) / adjacent.length;
     return (height + mean) / 2;
@@ -162,12 +163,13 @@ function measure({ points, closed }: HeightContourChain) {
 export function getHeightContourChains(
   points: Point[],
   heights: ArrayLike<number>,
-  triangles: number[][],
+  triangles: Uint32Array, // three points per triangle
   thresholds: number[]
 ): HeightContourChain[] {
   return thresholds.flatMap(height => {
     const crossings = new Map<string, Crossing>();
-    for (const triangle of triangles) {
+    for (let t = 0; t < triangles.length; t += 3) {
+      const triangle = triangles.subarray(t, t + 3);
       const above = heights[triangle[0]] >= height;
       if (above === heights[triangle[1]] >= height && above === heights[triangle[2]] >= height) continue;
       const edges: string[] = [];

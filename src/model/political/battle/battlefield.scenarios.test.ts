@@ -1,5 +1,6 @@
 // Battlefields built on real generated maps
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { cellPoint } from "@/model/graph/mesh";
 import { generateMap } from "@/model/real-map.testing";
 import { BattleScale, COLS, ROWS } from "./battle-scale";
 import { BattleSite } from "./battle-site";
@@ -13,7 +14,7 @@ const MIDDLE = (ROWS / 2) * COLS + COLS / 2;
 const byEdge = (reach: number): number[] => {
   const { width, height } = options.map.graph;
   return pack.cells.i.filter(i => {
-    const [x, y] = pack.cells.p[i];
+    const [x, y] = cellPoint(pack.cells, i);
     return pack.cells.h[i] >= 20 && Math.min(x, y, width - x, height - y) < reach;
   });
 };
@@ -27,7 +28,7 @@ describe("battlefield on a real map", () => {
     for (const island of islands) {
       const cell = cells.i.find(i => cells.f[i] === island.i && !cells.burg[i] && !cells.r[i]);
       if (cell === undefined) continue;
-      const field = Battlefields.cut(Battlefields.build(...cells.p[cell], size), size);
+      const field = Battlefields.cut(Battlefields.build(...cellPoint(cells, cell), size), size);
       expect(field.water[MIDDLE], `island ${island.i}`).toBe(0);
       expect(field.lake[MIDDLE] ?? 0).toBe(0);
     }
@@ -39,7 +40,7 @@ describe("battlefield on a real map", () => {
     const cells = byEdge(BattleSite.getSpacing() * 0.8);
     expect(cells.length).toBeGreaterThan(10);
     for (const cell of cells) {
-      const shore = BattleSite.getShore(pack.cells.p[cell]);
+      const shore = BattleSite.getShore(cellPoint(pack.cells, cell));
       if (shore)
         expect(Math.min(shore[0], shore[1], width - shore[0], height - shore[1]), `cell ${cell}`).toBeGreaterThan(0.01);
     }

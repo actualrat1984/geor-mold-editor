@@ -179,7 +179,8 @@ export class TradeAnimationModule {
     const endHarbor = this.getHarbor(endCell, cells[cells.length - 2]);
     const passes = ([, , cell]: TaggedPoint) => cell !== startCell && cell !== startHarbor;
     const reaches = ([, , cell]: TaggedPoint) => cell !== endCell && cell !== endHarbor;
-    const at = (cell: number): TaggedPoint[] => (cell === -1 ? [] : [[...pack.cells.p[cell], cell]]);
+    const at = (cell: number): TaggedPoint[] =>
+      cell === -1 ? [] : [[pack.cells.xy[2 * cell], pack.cells.xy[2 * cell + 1], cell]];
     const first = segments[0];
     first.points = [
       [...TradeRoutes.getCellPoint(startCell), startCell],

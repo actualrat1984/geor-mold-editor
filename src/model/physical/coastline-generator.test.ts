@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
+import { setVertexPoint, toXY, vertexPoint } from "@/model/graph/mesh";
 import { Options } from "@/model/options/options-model";
 import { Coastline } from "./coastline-generator";
 import type { Feature } from "./features-generator";
@@ -19,12 +20,12 @@ beforeEach(() => {
   Object.assign(Options, Options);
   globalThis.pack = {
     vertices: {
-      p: [
+      xy: toXY([
         [10, 10],
         [90, 10],
         [90, 90],
         [10, 90]
-      ]
+      ])
     }
   } as unknown as typeof globalThis.pack;
 });
@@ -67,15 +68,21 @@ describe("getFeaturePath", () => {
   it("keeps a vertex edit local: the rest of the coastline is untouched", () => {
     // a ring of vertices, so a moved one has coastline on both sides of it to disturb
     const count = 24;
-    pack.vertices.p = Array.from({ length: count }, (_, i) => {
-      const angle = (2 * Math.PI * i) / count;
-      return [50 + 40 * Math.cos(angle), 50 + 40 * Math.sin(angle)];
-    });
-    const feature = { i: 1, type: "island", vertices: pack.vertices.p.map((_, i) => i) } as unknown as Feature;
+    pack.vertices.xy = toXY(
+      Array.from({ length: count }, (_, i): [number, number] => {
+        const angle = (2 * Math.PI * i) / count;
+        return [50 + 40 * Math.cos(angle), 50 + 40 * Math.sin(angle)];
+      })
+    );
+    const feature = {
+      i: 1,
+      type: "island",
+      vertices: Array.from({ length: count }, (_, i) => i)
+    } as unknown as Feature;
 
     const before = Coastline.getFeaturePath(feature);
-    const [x, y] = pack.vertices.p[6];
-    pack.vertices.p[6] = [x + 1.5, y + 1.5];
+    const [x, y] = vertexPoint(pack.vertices, 6);
+    setVertexPoint(pack.vertices, 6, [x + 1.5, y + 1.5]);
     const after = Coastline.getFeaturePath(feature);
 
     expect(after).not.toBe(before);

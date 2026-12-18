@@ -1,4 +1,5 @@
 import { beforeAll, expect, it, vi } from "vitest";
+import { fromXY } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import { log } from "@/utils/logger";
 import { generateMap } from "../real-map.testing";
@@ -7,7 +8,8 @@ beforeAll(() => vi.stubGlobal("localStorage", { getItem: () => null, setItem: ()
 
 it("sets the heights back when depressions stop resolving", async () => {
   await generateMap({ seed: "stalled-depressions", template: "pangea", points: 10000 });
-  const { h, t, p, i: cells } = pack.cells;
+  const { h, t, i: cells } = pack.cells;
+  const p = fromXY(pack.cells.xy);
   const [x, y] = p[Array.from(cells).reduce((a, b) => (t[b] > t[a] ? b : a))];
   for (const i of cells) {
     if (h[i] < 20) continue;

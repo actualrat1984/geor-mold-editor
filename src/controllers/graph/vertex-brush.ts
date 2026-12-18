@@ -1,5 +1,6 @@
 import { polygonArea } from "d3";
 import { GraphOverride } from "@/model/graph/graph-override";
+import { cellVertices, hasPoint, vertexCells, vertexNeighbors, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/types/global";
 import { minmax } from "@/utils/number-utils";
@@ -15,9 +16,9 @@ export function findVertices(center: Point, radius: number): number[] {
 
   const found = new Set<number>();
   for (const cellId of Pack.findAll(center[0], center[1], radius + grid.spacing * 2)) {
-    for (const id of cells.v[cellId]) {
-      const point = vertices.p[id];
-      if (!point || found.has(id)) continue;
+    for (const id of cellVertices(cells, cellId)) {
+      if (!hasPoint(vertices, id) || found.has(id)) continue;
+      const point = vertexPoint(vertices, id);
       const [x, y] = point;
       if (x <= 0 || y <= 0 || x >= width || y >= height) continue;
       if (Math.hypot(x - center[0], y - center[1]) >= radius) continue;
@@ -40,17 +41,17 @@ export class VertexBrush {
   ) {
     const { vertices, cells } = pack;
     const originals = GraphOverride.state.pack?.vertices?.p;
-    const original = (id: number) => (originals?.[id]?.[0] ?? vertices.p[id]) as Point;
+    const original = (id: number) => (originals?.[id]?.[0] ?? vertexPoint(vertices, id)) as Point;
 
     for (const id of findVertices(center, radius)) {
-      const point = vertices.p[id];
+      const point = vertexPoint(vertices, id);
       const t = 1 - Math.hypot(point[0] - center[0], point[1] - center[1]) / radius;
       this.before.set(id, point);
       this.weights.set(id, t * t * (3 - 2 * t));
 
       const origin = original(id);
-      const edges = vertices.v[id]
-        .filter(n => n >= 0 && vertices.p[n])
+      const edges = vertexNeighbors(vertices, id)
+        .filter(n => n >= 0 && vertexPoint(vertices, n))
         .map(n => {
           const neighbor = original(n);
           return Math.hypot(origin[0] - neighbor[0], origin[1] - neighbor[1]);
@@ -58,7 +59,8 @@ export class VertexBrush {
       const edge = edges.reduce((sum, length) => sum + length, 0) / edges.length; // the shortest one is often a sliver
       const moved = Math.hypot(point[0] - origin[0], point[1] - origin[1]);
       this.limits.set(id, { origin, distance: Math.max(edge * BUDGET, moved) });
-      for (const c of vertices.c[id]) if (c >= 0 && c < cells.i.length) this.cells.set(c, { area: 0, simple: true });
+      for (const c of vertexCells(vertices, id))
+        if (c >= 0 && c < cells.i.length) this.cells.set(c, { area: 0, simple: true });
     }
 
     for (const cell of this.cells.keys()) {
@@ -82,7 +84,7 @@ export class VertexBrush {
     for (let fraction = 1; fraction >= 1 / 1024; fraction /= 2) {
       const next = new Map<number, Point>();
       for (const [id, target] of targets) {
-        const current = pack.vertices.p[id];
+        const current = vertexPoint(pack.vertices, id);
         next.set(id, [
           current[0] + (target[0] - current[0]) * fraction,
           current[1] + (target[1] - current[1]) * fraction
@@ -90,7 +92,9 @@ export class VertexBrush {
       }
       if (!this.valid(next)) continue;
 
-      const changed = [...next].filter(([id, p]) => p[0] !== pack.vertices.p[id][0] || p[1] !== pack.vertices.p[id][1]);
+      const changed = [...next].filter(
+        ([id, p]) => p[0] !== vertexPoint(pack.vertices, id)[0] || p[1] !== vertexPoint(pack.vertices, id)[1]
+      );
       if (!changed.length) return false;
       GraphOverride.movePackVertices(changed);
       return true;
@@ -116,7 +120,7 @@ export class VertexBrush {
   /** no affected cell may fold over itself, cross its own edges or shrink away */
   private valid(next: Map<number, Point>): boolean {
     for (const [cell, { area, simple }] of this.cells) {
-      const points = pack.cells.v[cell].map(id => next.get(id) ?? pack.vertices.p[id]);
+      const points = cellVertices(pack.cells, cell).map(id => next.get(id) ?? vertexPoint(pack.vertices, id));
       if (polygonArea(points) * Math.sign(area) < Math.abs(area) * AREA_MARGIN) return false;
       if (simple && !isSimple(points)) return false;
     }

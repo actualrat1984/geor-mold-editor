@@ -1,3 +1,4 @@
+import { vertexPoint } from "@/model/graph/mesh";
 import type { Point } from "@/model/graph/voronoi";
 
 export type MeasurerType = "Ruler" | "Opisometer" | "RouteOpisometer" | "Planimeter";
@@ -35,7 +36,7 @@ function createDefaultRuler(): void {
   let rightmostVertex: Point = [MIN_X, options.map.graph.height / 2];
 
   for (const vertex of featureVertices) {
-    const [x, y] = vertices.p[vertex];
+    const [x, y] = vertexPoint(vertices, vertex);
     if (y < MIN_Y || y > MAX_Y) continue;
     if (x < leftmostVertex[0] && x >= MIN_X) leftmostVertex = [x, y];
     if (x > rightmostVertex[0] && x <= MAX_X) rightmostVertex = [x, y];

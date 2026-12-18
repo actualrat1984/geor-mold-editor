@@ -1,6 +1,7 @@
 // Fixes the broken links a loaded map can carry, then logs what was fixed and what is still broken
 
 import { Routes } from "@/model/economy/routes-generator";
+import { cellPoint, hasPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { type IntegrityViolation, MapIntegrity } from "@/model/map-integrity";
 import { Lakes } from "@/model/physical/lakes";
@@ -17,7 +18,7 @@ class MapRepairService {
   repair(): string[] {
     const { cells, vertices } = pack;
     const cellsMismatch = cells.i.length !== cells.state.length;
-    const featureVerticesMismatch = pack.features.some(f => f?.vertices?.some(vertex => !vertices.p[vertex]));
+    const featureVerticesMismatch = pack.features.some(f => f?.vertices?.some(vertex => !hasPoint(vertices, vertex)));
     if (cellsMismatch || featureVerticesMismatch) {
       throw new Error("[Data integrity] Striping issue detected. To fix try to edit the heightmap in ERASE mode");
     }
@@ -232,13 +233,13 @@ class MapRepairService {
         delete cells.routes[+from];
         continue;
       }
-      if (!cells.p[+from]) {
+      if (!hasPoint(cells, +from)) {
         repairs.push(`Route links from missing cell ${from}. Removing the links`);
         delete cells.routes[+from];
         continue;
       }
       for (const to in links) {
-        if (!cells.p[+to]) {
+        if (!hasPoint(cells, +to)) {
           repairs.push(`Route ${links[+to]} from ${from} links to missing cell ${to}. Removing the link`);
           delete links[+to];
         } else if (!routeIds.has(links[+to])) {
@@ -286,7 +287,7 @@ class MapRepairService {
   private repairRegiments(): string[] {
     let relinked = 0;
     const repair = (regiment: Regiment) => {
-      if (!pack.cells.p[regiment.cell]) {
+      if (!hasPoint(pack.cells, regiment.cell)) {
         regiment.cell = Pack.findCell(regiment.bx, regiment.by)!;
         relinked++;
       }
@@ -298,8 +299,9 @@ class MapRepairService {
 
   /** a cell id left from another graph: missing, or over two spacings from its point (a sound map stays within ~1.2) */
   private isMisplaced(x: number, y: number, cell: number): boolean {
-    const center = pack.cells.p[cell];
-    return !center || Math.hypot(center[0] - x, center[1] - y) > 2 * grid.spacing;
+    if (!hasPoint(pack.cells, cell)) return true;
+    const center = cellPoint(pack.cells, cell);
+    return Math.hypot(center[0] - x, center[1] - y) > 2 * grid.spacing;
   }
 
   // segment transports with no transport type behind them fall back to air rules

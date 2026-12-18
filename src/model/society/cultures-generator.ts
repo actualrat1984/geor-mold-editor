@@ -3,6 +3,7 @@ import { CULTURE_SETS } from "@/data/culture-sets";
 import { CULTURE_TYPES, type CultureType, DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
 import { DEFAULT_DEVELOPMENT } from "@/data/development";
 import { Goods } from "@/model/economy/goods-generator";
+import { cellNeighbors, cellPoint, hasPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { NameBases } from "@/model/society/names/name-bases";
@@ -1714,7 +1715,11 @@ class CulturesGenerator {
       for (let i = 0; i < MAX_ATTEMPTS; i++) {
         cellId = sorted[biased(0, max, 5)];
         spacing *= 0.9;
-        if (!cultureIds[cellId] && !centers.find(this.cells.p[cellId][0], this.cells.p[cellId][1], spacing)) break;
+        if (
+          !cultureIds[cellId] &&
+          !centers.find(cellPoint(this.cells, cellId)[0], cellPoint(this.cells, cellId)[1], spacing)
+        )
+          break;
       }
 
       return cellId;
@@ -1759,7 +1764,8 @@ class CulturesGenerator {
         codes.push(c.code as string);
         const origins = (c.origins ?? []).flatMap(origin => keptIds.get(origin ?? 0) ?? []);
         c.origins = origins.length ? origins : [0];
-        const lockedCenter = c.center === undefined ? undefined : this.cells.p[c.center];
+        const lockedCenter =
+          c.center === undefined || !hasPoint(this.cells, c.center) ? undefined : cellPoint(this.cells, c.center);
         if (lockedCenter) centers.add(lockedCenter);
 
         for (const i of this.cells.i) {
@@ -1773,7 +1779,7 @@ class CulturesGenerator {
       const sortingFn = c.sort ? c.sort : (i: number) => this.cells.s[i];
       const center = placeCenter(sortingFn);
 
-      centers.add(this.cells.p[center]);
+      centers.add(cellPoint(this.cells, center));
       c.center = center;
       c.i = newId;
       delete c.odd;
@@ -1920,7 +1926,7 @@ class CulturesGenerator {
       const { type, expansionism } = cultures[cultureId];
       const sourceBiome = cells.biome[cellId];
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (hasLocked) {
           const neibCultureId = cells.culture[neibCellId];
           if (neibCultureId && cultures[neibCultureId].lock) return; // do not overwrite cell of locked culture

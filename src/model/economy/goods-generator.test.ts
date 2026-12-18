@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearEntityMultipliers } from "@/data/goods";
+import { toLists } from "@/model/graph/mesh";
 import { log } from "@/utils/logger";
 import { Goods } from "./goods-generator";
 
@@ -32,7 +33,7 @@ describe("GoodsModule", () => {
         r: Uint16Array.from([0, 0, 0, 0]),
         g: Uint16Array.from([0, 0, 0, 0]),
         f: Uint16Array.from([0, 0, 0, 0]),
-        c: [[1], [0, 2], [1, 3], [2]],
+        c: toLists([[1], [0, 2], [1, 3], [2]]),
         good: Uint16Array.from([1, 2, 1, 2])
       },
       features: [{ type: "land" }]

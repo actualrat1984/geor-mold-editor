@@ -1,23 +1,24 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import type { PackedGraph } from "@/types/packed-graph";
 import { openPaintOverlay, removePaintOverlay, removePaintOverlayCells, updatePaintOverlay } from "./paint-overlay";
 
 const graph = {
   cells: {
-    v: [
+    v: toLists([
       [0, 1, 2],
       [1, 3, 2]
-    ]
+    ])
   },
   vertices: {
-    p: [
+    xy: toXY([
       [0, 0],
       [1, 0],
       [0, 1],
       [1, 1]
-    ]
+    ])
   }
 } as unknown as PackedGraph;
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { toLists } from "@/model/graph/mesh";
 import { getCoastalDistances, getCoastalWaves } from "./coastal-waves";
 
 const params = {
@@ -41,7 +42,7 @@ describe("coastal wave pattern", () => {
 describe("coastal distances", () => {
   test("supports reaches beyond the nine rings in grid.cells.t without changing terrain", () => {
     const heights = [30, ...new Array(20).fill(10)];
-    const neighbors = heights.map((_, i) => [i - 1, i + 1].filter(next => next >= 0 && next < heights.length));
+    const neighbors = toLists(heights.map((_, i) => [i - 1, i + 1].filter(next => next >= 0 && next < heights.length)));
     const distances = getCoastalDistances(heights, neighbors, 12);
     expect(Array.from(distances.slice(0, 14))).toEqual(Array.from({ length: 14 }, (_, i) => i));
     expect(distances[14]).toBe(0);

@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { groupCells, groupInstances, visibleRanges } from "./zones";
 
 describe("Ge'or camera zones", () => {
   it("keeps a crossing cell visible on both sides of a seam and draws each vertex once", () => {
     const { zones, total } = groupCells(
-      [
+      toXY([
         [2, 1],
         [3, 1],
         [155, 78]
-      ],
-      [
+      ]),
+      toLists([
         [0, 1, 2],
         [1, 2, 3],
         [4, 5, 6]
-      ],
-      [
+      ]),
+      toXY([
         [1, 0.5],
         [2.8, 0.5],
         [2.8, 2.2],
@@ -22,7 +23,7 @@ describe("Ge'or camera zones", () => {
         [154, 77],
         [157, 78],
         [155, 79]
-      ],
+      ]),
       160,
       80
     );

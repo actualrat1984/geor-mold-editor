@@ -1,6 +1,7 @@
 import { greatest, least, quadtree, sum } from "d3";
 import { Accounts } from "@/model/economy/accounts";
 import { Goods } from "@/model/economy/goods-generator";
+import { cellNeighbors, cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { Events, type WarEvent } from "@/model/story/events";
@@ -299,7 +300,7 @@ class MilitaryModule {
   /** The platoons each state's cells and burgs raise, by state: those it cannot equip turned to levies */
   private draft(valid: State[]): Map<number, Platoon[]> {
     const { cells, states } = pack;
-    const { p } = cells;
+    const p = (i: number) => cellPoint(cells, i);
 
     // per state: the unit modifiers and the platoons that merge into its regiments
     const drafts = new Map<number, { modifiers: Record<string, number>; platoons: Platoon[] }>();
@@ -370,13 +371,13 @@ class MilitaryModule {
         const total = rn(army * draft.modifiers[unit.name], 3); // total troops
         if (!total) continue;
 
-        let [x, y] = p[i];
+        let [x, y] = p(i);
         let n = 0;
 
         // place naval units to sea
         if (unit.type === "naval") {
           const haven = cells.haven[i];
-          [x, y] = p[haven];
+          [x, y] = p(haven);
           n = 1;
         }
 
@@ -429,13 +430,13 @@ class MilitaryModule {
         const total = rn(army * draft.modifiers[unit.name], 3); // total troops
         if (!total) continue;
 
-        let [x, y] = p[b.cell];
+        let [x, y] = p(b.cell);
         let n = 0;
 
         // place naval to sea
         if (unit.type === "naval") {
           const haven = cells.haven[b.cell];
-          [x, y] = p[haven];
+          [x, y] = p(haven);
           n = 1;
         }
 
@@ -470,7 +471,7 @@ class MilitaryModule {
         const levy = raised.get(platoon.cell);
         if (levy) levy.a = levy.t = rn(levy.a + unequipped, 3);
         else {
-          const [x, y] = p[platoon.cell];
+          const [x, y] = p(platoon.cell);
           const { name: u, separate: s, type } = levyUnit;
           raised.set(platoon.cell, { cell: platoon.cell, a: unequipped, t: unequipped, x, y, u, n: 0, s, type });
         }
@@ -572,19 +573,19 @@ class MilitaryModule {
   /** Moves regiments of states at war but the reserve, largest first, to the foremost line's nearest free cell */
   private deployToFronts(states: State[]) {
     const { cells } = pack;
-    const { p } = cells;
+    const p = (i: number) => cellPoint(cells, i);
     const borders = new Map<number, { land: number[]; sea: Set<number> }>(); // by state; sea is water next to either side
     for (const i of cells.i) {
       const s = cells.state[i];
       if (!s || cells.h[i] < 20) continue;
       const relations = pack.states[s].diplomacy;
       if (!relations?.includes("Enemy")) continue;
-      const enemies = cells.c[i].filter(n => cells.h[n] >= 20 && relations[cells.state[n]] === "Enemy");
+      const enemies = cellNeighbors(cells, i).filter(n => cells.h[n] >= 20 && relations[cells.state[n]] === "Enemy");
       if (!enemies.length) continue;
       if (!borders.has(s)) borders.set(s, { land: [], sea: new Set() });
       const border = borders.get(s)!;
       border.land.push(i);
-      for (const n of [i, ...enemies]) for (const w of cells.c[n]) if (cells.h[w] < 20) border.sea.add(w);
+      for (const n of [i, ...enemies]) for (const w of cellNeighbors(cells, n)) if (cells.h[w] < 20) border.sea.add(w);
     }
 
     // the border line, then lines of cells behind it
@@ -592,7 +593,9 @@ class MilitaryModule {
       const lines = [border];
       const seen = new Set(border);
       for (let depth = 1; depth <= FRONT_DEPTH; depth++) {
-        const line = lines[depth - 1].flatMap(i => cells.c[i]).filter(n => fits(n) && !seen.has(n) && seen.add(n));
+        const line = lines[depth - 1]
+          .flatMap(i => cellNeighbors(cells, i))
+          .filter(n => fits(n) && !seen.has(n) && seen.add(n));
         lines.push(line);
       }
       return lines;
@@ -616,14 +619,14 @@ class MilitaryModule {
       undefined;
     const deploy = (regiment: Regiment, lines: number[][], feature: number) => {
       const { x, y } = regiment;
-      const distance = (i: number) => (p[i][0] - x) ** 2 + (p[i][1] - y) ** 2;
+      const distance = (i: number) => (p(i)[0] - x) ** 2 + (p(i)[1] - y) ** 2;
       for (const line of lines) {
         const target = line
           .filter(i => cells.f[i] === feature)
           .sort((a, b) => distance(a) - distance(b))
-          .find(i => !blocked(p[i][0], p[i][1]));
+          .find(i => !blocked(p(i)[0], p(i)[1]));
         if (target === undefined) continue;
-        [regiment.x, regiment.y] = p[target];
+        [regiment.x, regiment.y] = p(target);
         placed.add({ x: regiment.x, y: regiment.y });
         return;
       }
@@ -642,7 +645,7 @@ class MilitaryModule {
           const feature = cells.f[naval ? cells.haven[regiment.cell] : regiment.cell];
           const ahead = lines[0].filter(i => cells.f[i] === feature);
           if (!ahead.length) continue;
-          const gap = Math.min(...ahead.map(i => (p[i][0] - regiment.x) ** 2 + (p[i][1] - regiment.y) ** 2));
+          const gap = Math.min(...ahead.map(i => (p(i)[0] - regiment.x) ** 2 + (p(i)[1] - regiment.y) ** 2));
           gaps.set(regiment, { gap, feature });
         }
         const reserve = [...gaps.keys()]
@@ -803,7 +806,7 @@ class MilitaryModule {
     const state = pack.states[stateId];
     if (!stateId || !state || state.removed) throw new Error(`State ${stateId} does not exist`);
     const cell = Pack.requireCell(x, y);
-    const [cx, cy] = pack.cells.p[cell];
+    const [cx, cy] = cellPoint(pack.cells, cell);
     state.military ??= [];
     const military = state.military;
     const i = military.length ? Math.max(...military.map(regiment => regiment.i)) + 1 : 0;

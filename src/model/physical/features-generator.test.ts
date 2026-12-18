@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { toXY } from "@/model/graph/mesh";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Features } from "./features-generator";
 
@@ -13,12 +14,12 @@ describe("feature naming", () => {
       cells: {
         i: [0, 1, 2, 3],
         culture: [1, 2, 0, 0],
-        p: [
+        xy: toXY([
           [10, 10],
           [20, 10],
           [30, 10],
           [5, 50]
-        ]
+        ])
       },
       cultures: [{ base: 0 }, { base: 1 }, { base: 2 }],
       features: [

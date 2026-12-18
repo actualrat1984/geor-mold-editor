@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Routes } from "@/model/economy/routes-generator";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Features } from "@/model/physical/features-generator";
 import { Relief } from "@/model/physical/relief-generator";
@@ -11,6 +12,13 @@ import { Journeys } from "@/model/story/journeys/journeys-generator";
 import type { PackedGraph } from "@/types/packed-graph";
 import { createAvailableLandCellFinder, MapRestoration } from "./map-restoration";
 import type { LockedRiver } from "./physical/river-generator";
+
+/** cell sites by id, the cells between left at the origin */
+const sparseXY = (points: Record<number, [number, number]>) => {
+  const xy = new Float64Array(2 * (Math.max(...Object.keys(points).map(Number)) + 1));
+  for (const [cell, [x, y]] of Object.entries(points)) xy.set([x, y], 2 * Number(cell));
+  return xy;
+};
 
 type Projection = (x: number, y: number) => [number, number];
 type Links = { under: Int32Array; sameType: Int32Array };
@@ -42,8 +50,8 @@ const links = (under: number[], sameType = under): Links => ({
 // cells on a line: cell i sits at (i * 10, 0), each one next to i - 1 and i + 1
 const lineCells = (heights: number[]) => ({
   i: heights.map((_, i) => i),
-  p: heights.map((_, i) => [i * 10, 0]),
-  c: heights.map((_, i) => [i - 1, i + 1].filter(n => n >= 0 && n < heights.length)),
+  xy: toXY(heights.map((_, i): [number, number] => [i * 10, 0])),
+  c: toLists(heights.map((_, i) => [i - 1, i + 1].filter(n => n >= 0 && n < heights.length))),
   h: Uint8Array.from(heights)
 });
 const findOnLine = (x: number) => Math.max(0, Math.round(x / 10));
@@ -59,12 +67,12 @@ afterEach(() => {
 describe("createAvailableLandCellFinder", () => {
   const cells = {
     h: [25, 30, 18, 40],
-    p: [
+    xy: toXY([
       [0, 0],
       [10, 0],
       [5, 0],
       [100, 0]
-    ] as [number, number][]
+    ])
   };
 
   it("returns the nearest land cell and removes it from later assignments", () => {
@@ -80,7 +88,7 @@ describe("createAvailableLandCellFinder", () => {
   });
 
   it("returns undefined when no land cell remains", () => {
-    expect(createAvailableLandCellFinder({ h: [10], p: [[0, 0]] })(0, 0)).toBeUndefined();
+    expect(createAvailableLandCellFinder({ h: [10], xy: toXY([[0, 0]]) })(0, 0)).toBeUndefined();
   });
 });
 
@@ -100,7 +108,13 @@ describe("restoreRivers", () => {
 
   // cells 0-3 on a line, cell 3 a lake: a river crossing it goes on. Cell 4 lies above cell 1, next to it only
   const junction = (oldOwner: number) => {
-    const p = [...lineCells([0, 0, 0, 0]).p, [10, 10]];
+    const p: [number, number][] = [
+      [0, 0],
+      [10, 0],
+      [20, 0],
+      [30, 0],
+      [10, 10]
+    ];
     const nearest = (x: number, y: number) =>
       p.reduce(
         (best, [px, py], cell) =>
@@ -110,8 +124,8 @@ describe("restoreRivers", () => {
     Object.assign(Pack, { findCell: nearest });
     const cells = {
       i: [0, 1, 2, 3, 4],
-      p,
-      c: [[1], [0, 2, 4], [1, 3], [2], [1]],
+      xy: toXY(p),
+      c: toLists([[1], [0, 2, 4], [1, 3], [2], [1]]),
       h: Uint8Array.from([30, 30, 30, 10, 30])
     };
     vi.stubGlobal(
@@ -429,7 +443,7 @@ describe("restoreProvinces", () => {
       })
     );
     const parent = graph({
-      cells: { p: { 7: [30, 0], 8: [0, 0], 9: [50, 0] } },
+      cells: { xy: sparseXY({ 7: [30, 0], 8: [0, 0], 9: [50, 0] }) },
       provinces: [
         {},
         { i: 1, state: 1, burg: 3, center: 9 },
@@ -461,7 +475,7 @@ describe("restoreRoutes", () => {
   it("keeps a path cell next to its point, else takes the cell under the point, and maps the feature", () => {
     options.map.graph.width = 25;
     const parent = graph({
-      cells: { p: { 5: [0, 0], 6: [10, 0], 7: [30, 0], 8: [60, 0] } },
+      cells: { xy: sparseXY({ 5: [0, 0], 6: [10, 0], 7: [30, 0], 8: [60, 0] }) },
       features: [0, { land: true }, { land: false }],
       routes: [
         {
@@ -492,7 +506,7 @@ describe("restoreRoutes", () => {
 
   it("puts a sea route whose water body is gone on the water it crosses", () => {
     const parent = graph({
-      cells: { p: { 5: [0, 0], 6: [10, 0] } },
+      cells: { xy: sparseXY({ 5: [0, 0], 6: [10, 0] }) },
       features: [0, { land: true }, { land: false }],
       routes: [
         {
@@ -536,7 +550,7 @@ describe("fillPathGaps", () => {
 
   it("searches around where a walk toward the next cell gets stuck, and puts a cell far from the line at its center", () => {
     // cell 0 can only step away from cell 3, to cell 1; the way goes on over cell 2
-    const p = [
+    const p: [number, number][] = [
       [0, 0],
       [-10, 0],
       [10, 30],
@@ -549,7 +563,7 @@ describe("fillPathGaps", () => {
         0
       );
     Object.assign(Pack, { findCell: nearest });
-    vi.stubGlobal("pack", graph({ cells: { p, c: [[1], [0, 2], [1, 3], [2]] } }));
+    vi.stubGlobal("pack", graph({ cells: { xy: toXY(p), c: toLists([[1], [0, 2], [1, 3], [2]]) } }));
 
     const filled = internals.fillPathGaps([
       [0, 0, 0],
@@ -615,7 +629,7 @@ describe("restoreJourneys", () => {
 
   it("remaps surviving segments, drops out-of-map segments and empty journeys", () => {
     const parent = graph({
-      cells: { p: { 7: [30, 30], 8: [40, 30], 9: [10, 10], 10: [15, 10] } },
+      cells: { xy: sparseXY({ 7: [30, 30], 8: [40, 30], 9: [10, 10], 10: [15, 10] }) },
       journeys: [
         {
           i: 0,
@@ -662,7 +676,7 @@ describe("restoreJourneys", () => {
   it("keeps a segment that ends at a port just off the edge, as its route keeps it", () => {
     Object.assign(Pack, { findCell: (x: number) => (x < 0 ? 9 : Math.round(x)) }); // off the edge, the edge cell by 10
     const parent = graph({
-      cells: { p: { 7: [30, 30], 11: [22, 30] } },
+      cells: { xy: sparseXY({ 7: [30, 30], 11: [22, 30] }) },
       journeys: [
         {
           i: 0,
@@ -897,7 +911,7 @@ describe("expandMarkets", () => {
   it("gives land no kept market reaches a market centered at its most populous burg", () => {
     // two strips of land the graph does not link, as across deep water
     const cells = lineCells([25, 25, 25, 25, 25]);
-    cells.c = [[1], [0, 2], [1], [4], [3]];
+    cells.c = toLists([[1], [0, 2], [1], [4], [3]]);
     const n = cells.i.length;
     vi.stubGlobal(
       "pack",

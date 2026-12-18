@@ -25,31 +25,32 @@ The Wrap Tool records moved packed vertices in `GraphOverride.state.pack.vertice
 - `grid.cellsX`: `number` - number of cells in row
 - `grid.points`: `number[][]` - coordinates `[x, y]`, one per lattice slot, in rows of `cellsX`. Moved off the lattice by `options.map.graph.jitter`. Numbers rounded to 2 decimals
 - `grid.boundary`: `number[][]` - off-canvas points used to cut the diagram by the canvas edges: points every two spacings on the classic grid (square at jitter 0.9), two rings of lattice slots outside the map otherwise
-- `grid.cells`: `{}` - cells data object, including voronoi data:
-- - `grid.cells.i`: `number[]` - cell indexes `Uint16Array` or `Uint32Array` (depending on cells number)
-- - `grid.cells.c`: `number[][]` - indexes of cells adjacent to each cell (neighboring cells)
-- - `grid.cells.v`: `number[][]` - indexes of vertices of each cell
-- - `grid.cells.b`: `number[]` - indicates if cell borders map edge, 1 if `true`, 0 if `false`. Integers, not Boolean
+- `grid.cells`: `{}` - cells data object, including voronoi data. The Voronoi lists are flat typed arrays (`src/model/graph/mesh.ts`): they live outside the JS heap's 4 GB limit, so millions of cells fit in a tab. Read them through the accessors (`cellNeighbors(cells, i)`, `cellVertices(cells, i)`, `cellPoint(cells, i)`, `vertexPoint(vertices, v)`, `vertexCells(vertices, v)`, `vertexNeighbors(vertices, v)`), or loop over `offsets`/`values` in hot code:
+- - `grid.cells.i`: `Uint32Array` - cell indexes
+- - `grid.cells.xy`: `Float64Array` - the cell sites, `x` at `2i` and `y` at `2i + 1` (the same as `grid.points`)
+- - `grid.cells.c`: `Lists` - indexes of cells adjacent to each cell: cell `i`'s are `values[offsets[i]..offsets[i + 1])`
+- - `grid.cells.v`: `Lists` - indexes of the vertices of each cell, in ring order
+- - `grid.cells.b`: `Uint8Array` - indicates if cell borders map edge, 1 if `true`, 0 if `false`
 
 - `grid.vertices`: `{}` - vertices data object, contains only voronoi data:
-- - `grid.vertices.p`: `number[][]` - vertices coordinates `[x, y]`, integers
-- - `grid.vertices.c`: `number[][]` - indexes of cells adjacent to each vertex, each vertex has 3 adjacent cells
-- - `grid.vertices.v`: `number[][]` - indexes of vertices adjacent to each vertex. Most vertices have 3 neighboring vertices, bordering vertices has only 2, while the third is still added to the data as `-1`
+- - `grid.vertices.xy`: `Float64Array` - vertices coordinates, `x` at `2v`, `y` at `2v + 1`
+- - `grid.vertices.c`: `Uint32Array` - the 3 cells adjacent to vertex `v` at `3v..3v + 2` (an id past the last cell is a boundary point)
+- - `grid.vertices.v`: `Int32Array` - the 3 vertices adjacent to vertex `v` at `3v..3v + 2`; a bordering vertex has only 2, the third is `-1`
 
 ### Pack object
 
 - `pack.cells`: `{}` - cells data object, including voronoi data:
-- - `pack.cells.i`: `number[]` - cell indexes `Uint16Array` or `Uint32Array` (depending on cells number)
-- - `pack.cells.p`: `number[][]` - cells coordinates `[x, y]` after repacking. Numbers rounded to 2 decimals
-- - `pack.cells.c`: `number[][]` - indexes of cells adjacent to each cell (neighboring cells)
-- - `pack.cells.v`: `number[][]` - indexes of vertices of each cell
-- - `pack.cells.b`: `number[]` - indicator whether the cell borders the map edge, 1 if `true`, 0 if `false`. Integers, not Boolean
+- - `pack.cells.i`: `Uint32Array` - cell indexes
+- - `pack.cells.xy`: `Float64Array` - cells coordinates after repacking, `x` at `2i`, `y` at `2i + 1` (`cellPoint(cells, i)` gives `[x, y]`). Numbers rounded to 2 decimals
+- - `pack.cells.c`: `Lists` - indexes of cells adjacent to each cell (`cellNeighbors(cells, i)`)
+- - `pack.cells.v`: `Lists` - indexes of vertices of each cell, in ring order (`cellVertices(cells, i)`)
+- - `pack.cells.b`: `Uint8Array` - indicator whether the cell borders the map edge, 1 if `true`, 0 if `false`
 - - `pack.cells.g`: `number[]` - indexes of a source cell in `grid`. `Uint16Array` or `Uint32Array`. The only way to find correct `grid` cell parent for `pack` cells
 
 - `pack.vertices`: `{}` - vertices data object, contains only voronoi data:
-- - `pack.vertices.p`: `number[][]` - vertices coordinates `[x, y]`, integers
-- - `pack.vertices.c`: `number[][]` - indexes of cells adjacent to each vertex, each vertex has 3 adjacent cells
-- - `pack.vertices.v`: `number[][]` - indexes of vertices adjacent to each vertex. Most vertices have 3 neighboring vertices, bordering vertices has only 2, while the third is still added to the data as `-1`
+- - `pack.vertices.xy`: `Float64Array` - vertices coordinates (`vertexPoint(vertices, v)`)
+- - `pack.vertices.c`: `Uint32Array` - the 3 cells adjacent to each vertex (`vertexCells(vertices, v)`)
+- - `pack.vertices.v`: `Int32Array` - the 3 vertices adjacent to each vertex, `-1` past the hull (`vertexNeighbors(vertices, v)`)
 
 ## Features data
 

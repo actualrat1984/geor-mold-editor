@@ -1,6 +1,7 @@
 import Alea from "alea";
 import { curveBasis, curveCatmullRom, line, mean, min, sum } from "d3";
 import type { Label } from "@/model/annotations/labels-generator";
+import { cellNeighbors, cellPoint, cellVertices, listOf, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
@@ -107,7 +108,7 @@ class RiverModule {
       cells.r[cell] = riverId;
       riverCells.push(cell);
 
-      const nextCell: number = [...cells.c[cell]].sort((a, b) => heights[a] - heights[b])[0];
+      const nextCell: number = [...cellNeighbors(cells, cell)].sort((a, b) => heights[a] - heights[b])[0];
       if (heights[cell] <= heights[nextCell]) {
         return { error: `Cell ${cell} is depressed, river cannot flow further` };
       }
@@ -256,12 +257,12 @@ class RiverModule {
           ? features.filter(feature => i === feature.outCell && feature.flux > feature.evaporation)
           : [];
         for (const lake of lakes) {
-          const lakeCell = cells.c[i].find((c: number) => h[c] < 20 && cells.f[c] === lake.i)!;
+          const lakeCell = cellNeighbors(cells, i).find((c: number) => h[c] < 20 && cells.f[c] === lake.i)!;
           cells.fl[lakeCell] += Math.max(lake.flux - lake.evaporation, 0); // not evaporated lake water drains to outlet
 
           // allow chain lakes to retain identity
           if (cells.r[lakeCell] !== lake.river) {
-            const sameRiver = cells.c[lakeCell].some((c: number) => cells.r[c] === lake.river);
+            const sameRiver = cellNeighbors(cells, lakeCell).some((c: number) => cells.r[c] === lake.river);
 
             if (sameRiver) {
               cells.r[lakeCell] = lake.river as number;
@@ -295,12 +296,14 @@ class RiverModule {
         // downhill cell (make sure it's not in the source lake)
         let min = null;
         if (lakeOutCells[i]) {
-          const filtered = cells.c[i].filter((c: number) => !lakes.map(lake => lake.i).includes(cells.f[c]));
+          const filtered = cellNeighbors(cells, i).filter(
+            (c: number) => !lakes.map(lake => lake.i).includes(cells.f[c])
+          );
           min = filtered.sort((a: number, b: number) => h[a] - h[b])[0];
         } else if (cells.haven[i]) {
           min = cells.haven[i];
         } else {
-          min = cells.c[i].reduce((minCell, c) => (h[c] < h[minCell] ? c : minCell));
+          min = cellNeighbors(cells, i).reduce((minCell, c) => (h[c] < h[minCell] ? c : minCell));
         }
 
         // cells is depressed
@@ -308,10 +311,10 @@ class RiverModule {
 
         // debug
         //   .append("line")
-        //   .attr("x1", pack.cells.p[i][0])
-        //   .attr("y1", pack.cells.p[i][1])
-        //   .attr("x2", pack.cells.p[min][0])
-        //   .attr("y2", pack.cells.p[min][1])
+        //   .attr("x1", cellPoint(pack.cells, i)[0])
+        //   .attr("y1", cellPoint(pack.cells, i)[1])
+        //   .attr("x2", cellPoint(pack.cells, min)[0])
+        //   .attr("y2", cellPoint(pack.cells, min)[1])
         //   .attr("stroke", "#333")
         //   .attr("stroke-width", 0.2);
 
@@ -432,7 +435,7 @@ class RiverModule {
         if (cells.h[i] < 35) continue; // don't donwcut lowlands
         if (!cells.fl[i]) continue;
 
-        const higherCells = cells.c[i].filter((c: number) => cells.h[c] > cells.h[i]);
+        const higherCells = cellNeighbors(cells, i).filter((c: number) => cells.h[c] > cells.h[i]);
         const higherFlux = higherCells.reduce((acc: number, c: number) => acc + cells.fl[c], 0) / higherCells.length;
         if (!higherFlux) continue;
 
@@ -445,7 +448,7 @@ class RiverModule {
       for (const i of cells.i) {
         if (!cells.conf[i]) continue;
 
-        const sortedInflux = cells.c[i]
+        const sortedInflux = cellNeighbors(cells, i)
           .filter((c: number) => cells.r[c] && h[c] > h[i])
           .map((c: number) => cells.fl[c])
           .sort((a: number, b: number) => b - a);
@@ -545,14 +548,10 @@ class RiverModule {
   }
 
   alterHeights(): number[] {
-    const { h, c, t } = pack.cells as {
-      h: Uint8Array;
-      c: number[][];
-      t: Uint8Array;
-    };
+    const { h, c, t } = pack.cells;
     return Array.from(h).map((h, i) => {
       if (h < 20 || t[i] < 1) return h;
-      return h + t[i] / 100 + (mean(c[i].map(c => t[c])) as number) / 10000;
+      return h + t[i] / 100 + (mean(listOf(c, i).map(c => t[c])) as number) / 10000;
     });
   }
 
@@ -563,7 +562,7 @@ class RiverModule {
     const checkLakeMaxIteration = maxIterations * 0.85;
     const elevateLakeMaxIteration = maxIterations * 0.75;
 
-    const neighbors: number[][] = cells.c;
+    const { offsets, values } = cells.c;
     const height = (i: number) => features[cells.f[i]].height || h[i]; // height of lake or specific cell
 
     const lakes = features.filter(feature => feature.type === "lake");
@@ -573,9 +572,9 @@ class RiverModule {
     // a cell is rechecked only after its own or a neighbor's height changes
     const dirty = new Uint8Array(h.length).fill(1);
     const banks = new Map<number, number[]>(lakes.map(lake => [lake.i, []]));
-    for (const i of land) for (const c of neighbors[i]) banks.get(cells.f[c])?.push(i);
+    for (const i of land) for (let k = offsets[i]; k < offsets[i + 1]; k++) banks.get(cells.f[values[k]])?.push(i);
     const touchNeighbors = (i: number) => {
-      for (const c of neighbors[i]) dirty[c] = 1;
+      for (let k = offsets[i]; k < offsets[i + 1]; k++) dirty[values[k]] = 1;
     };
     const touchBanks = (lakeId: number) => {
       for (const i of banks.get(lakeId)!) dirty[i] = 1;
@@ -591,7 +590,7 @@ class RiverModule {
           h[i] = height;
         });
         depressions = land.filter((i: number) => {
-          const minHeight = min(neighbors[i], height) as number;
+          const minHeight = min(listOf(cells.c, i), height) as number;
           return minHeight < 100 && h[i] <= minHeight;
         }).length;
         break;
@@ -628,8 +627,8 @@ class RiverModule {
         dirty[i] = 0;
 
         let minHeight = Infinity;
-        for (const c of neighbors[i]) {
-          const cellHeight = height(c);
+        for (let k = offsets[i]; k < offsets[i + 1]; k++) {
+          const cellHeight = height(values[k]);
           if (cellHeight < minHeight) minHeight = cellHeight;
         }
         if (minHeight >= 100 || h[i] > minHeight) continue;
@@ -648,22 +647,22 @@ class RiverModule {
 
   /** meandered course with the index of each cell's anchor among the points */
   getCourse(riverCells: number[], riverPoints: Point[] | null = null) {
-    const { h, p } = pack.cells;
+    const { h } = pack.cells;
     const detail = options.map.graph.detail;
     // Stop generated rivers on the shared shoreline, instead of at the centre of a sea polygon.
     let anchors = riverPoints ?? undefined;
     const mouth = riverCells.at(-2);
     const end = riverCells.at(-1);
     if (detail && !anchors && mouth !== undefined && end !== undefined && end >= 0 && h[mouth] >= 20 && h[end] < 20) {
-      const edge = pack.cells.v[mouth].filter(v => pack.cells.v[end].includes(v));
+      const edge = cellVertices(pack.cells, mouth).filter(v => cellVertices(pack.cells, end).includes(v));
       if (edge.length === 2) {
-        const [a, b] = edge.map(v => pack.vertices.p[v]);
+        const [a, b] = edge.map(v => vertexPoint(pack.vertices, v));
         anchors = this.getRiverPoints(riverCells);
         anchors[anchors.length - 1] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       }
     }
     // Short courses in dense molds already have bends. Unit-sized artificial loops cross entire peninsulas.
-    return meander(riverCells, p, {
+    return meander(riverCells, cell => cellPoint(pack.cells, cell), {
       cellCount: detail ? Math.max(6, riverCells.length) : riverCells.length,
       anchors,
       meandering: 0.5,
@@ -715,11 +714,11 @@ class RiverModule {
   getRiverPoints(riverCells: number[], riverPoints: Point[] | null = null): Point[] {
     if (riverPoints) return riverPoints;
 
-    const { p } = pack.cells;
+    const p = (i: number) => cellPoint(pack.cells, i);
     return riverCells.map((cell, i) => {
       if (cell === -1)
-        return projectToNearestEdge(p[riverCells[i - 1]], options.map.graph.width, options.map.graph.height);
-      return p[cell];
+        return projectToNearestEdge(p(riverCells[i - 1]), options.map.graph.width, options.map.graph.height);
+      return p(cell);
     });
   }
 

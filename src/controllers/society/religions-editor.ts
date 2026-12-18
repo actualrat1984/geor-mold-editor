@@ -1,6 +1,7 @@
 import { type D3DragEvent, drag, easeSinIn, select, transition } from "d3";
 import { Controllers } from "@/controllers";
 import { RELIGION_EXPANSION_LABELS, RELIGION_TYPE_LABELS } from "@/data/id-labels";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Religion } from "@/model/society/religions-generator";
 import { Religions } from "@/model/society/religions-generator";
@@ -798,8 +799,8 @@ function drawReligionCenters(): void {
     .attr("data-id", d => d.i)
     .attr("r", "4em")
     .attr("fill", d => d.color)
-    .attr("cx", d => pack.cells.p[d.center][0])
-    .attr("cy", d => pack.cells.p[d.center][1])
+    .attr("cx", d => cellPoint(pack.cells, d.center)[0])
+    .attr("cy", d => cellPoint(pack.cells, d.center)[1])
     .attr("data-tip", d => t("{{religion}}. Drag to move the religion center", { religion: d.name }))
     .on("mouseenter", religionHighlightOn)
     .on("mouseleave", religionHighlightOff)

@@ -54,6 +54,7 @@ vi.mock("@/controllers", () => ({
 
 import { isLinkable, MAP_COMMANDS } from "@/app/map-commands";
 import { Routes } from "@/model/economy/routes-generator";
+import { toXY } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import { bindApp } from "@/ui/app-commands";
 import { Omnibar } from "./omnibar";
@@ -90,10 +91,10 @@ beforeEach(() => {
   globalThis.pack = {
     cells: {
       i: [0, 1],
-      p: [
+      xy: toXY([
         [10, 20],
         [30, 40]
-      ],
+      ]),
       state: [0, 1],
       province: [0, 0],
       culture: [0, 0],

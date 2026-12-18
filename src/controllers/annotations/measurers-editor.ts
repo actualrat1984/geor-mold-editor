@@ -1,6 +1,7 @@
 import { type D3DragEvent, drag, type Selection, select } from "d3";
 import { type Measurer, Measurers, type MeasurerType } from "@/model/annotations/measurers-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { Layers } from "@/renderers/layers";
@@ -285,7 +286,7 @@ function trackCell(measurer: Measurer, cell: number, right: boolean): void {
 function getCellCoord(cell: number): Point {
   const burg = pack.cells.burg[cell];
   if (burg) return [pack.burgs[burg].x, pack.burgs[burg].y];
-  const [x, y] = pack.cells.p[cell];
+  const [x, y] = cellPoint(pack.cells, cell);
   return [x, y];
 }
 

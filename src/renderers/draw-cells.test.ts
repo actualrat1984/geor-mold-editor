@@ -4,6 +4,7 @@ import { Styles } from "@/model/styles/styles";
 import { setViewportSize } from "@/renderers/viewport/viewport";
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
 import "./draw-cells";
+import { toXY } from "@/model/graph/mesh";
 
 vi.mock("@/renderers/layers", async () => ({
   Layers: { ...(await import("@/renderers/layers.testing")).layerLookup, isOn: () => true, draw: vi.fn() }
@@ -18,10 +19,10 @@ beforeEach(() => {
   globalThis.pack = {
     cells: {
       i: [0, 1],
-      p: [
+      xy: toXY([
         [5, 5],
         [500, 500]
-      ]
+      ])
     }
   } as unknown as typeof pack;
   setViewportSize(1000, 1000);

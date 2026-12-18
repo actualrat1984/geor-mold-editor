@@ -1,4 +1,4 @@
-import type { Point } from "@/types/global";
+import type { Lists } from "@/model/graph/mesh";
 
 export const ZONE_COLS = 128;
 export const ZONE_ROWS = 64;
@@ -13,7 +13,7 @@ export interface Zone {
 }
 
 // A cell belongs to one draw range. The full vertex bounds include cells crossing a zone seam.
-export function groupCells(points: Point[], rings: number[][], vertices: Point[], width: number, height: number) {
+export function groupCells(points: Float64Array, rings: Lists, vertices: Float64Array, width: number, height: number) {
   const zones: Zone[] = Array.from({ length: ZONE_COUNT }, () => ({
     first: 0,
     count: 0,
@@ -22,16 +22,20 @@ export function groupCells(points: Point[], rings: number[][], vertices: Point[]
     right: -Infinity,
     bottom: -Infinity
   }));
-  const ids = new Uint16Array(points.length);
-  for (let i = 0; i < points.length; i++) {
-    const [x, y] = points[i];
+  const n = points.length >> 1;
+  const ids = new Uint16Array(n);
+  const { offsets, values } = rings;
+  for (let i = 0; i < n; i++) {
+    const x = points[2 * i];
+    const y = points[2 * i + 1];
     const col = Math.max(0, Math.min(ZONE_COLS - 1, Math.floor((x * ZONE_COLS) / width)));
     const row = Math.max(0, Math.min(ZONE_ROWS - 1, Math.floor((y * ZONE_ROWS) / height)));
     ids[i] = row * ZONE_COLS + col;
     const z = zones[ids[i]];
-    z.count += Math.max(0, rings[i].length - 2) * 3;
-    for (const v of rings[i]) {
-      const [vx, vy] = vertices[v];
+    z.count += Math.max(0, offsets[i + 1] - offsets[i] - 2) * 3;
+    for (let k = offsets[i]; k < offsets[i + 1]; k++) {
+      const vx = vertices[2 * values[k]];
+      const vy = vertices[2 * values[k] + 1];
       z.left = Math.min(z.left, vx);
       z.right = Math.max(z.right, vx);
       z.top = Math.min(z.top, vy);

@@ -51,6 +51,7 @@ vi.mock("d3", async importOriginal => {
 });
 
 import "@/model/styles/styles";
+import { fromXY, toXY } from "@/model/graph/mesh";
 import { Layer } from "@/renderers/layer";
 import { drawEmblems, redrawEmblem, removeEmblem, renderEmblemDefinitions } from "./draw-emblems";
 
@@ -75,11 +76,11 @@ beforeEach(() => {
   Object.assign(globalThis, {
     pack: {
       cells: {
-        p: [
+        xy: toXY([
           [0, 0],
           [50, 50],
           [500, 50]
-        ]
+        ])
       },
       burgs: [{ i: 0 }],
       provinces: [{ i: 0 }],
@@ -314,7 +315,7 @@ describe("viewport emblem rendering", () => {
   it("keeps a manually positioned emblem fixed during a full layer redraw", () => {
     pack.states[1].coa.x = 50;
     pack.states[1].coa.y = 50;
-    pack.cells.p[2] = [50, 50];
+    fromXY(pack.cells.xy)[2] = [50, 50];
 
     drawEmblems(emblemsLayer);
 

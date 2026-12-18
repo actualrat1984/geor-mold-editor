@@ -1,5 +1,6 @@
 import { curveCatmullRom, line } from "d3";
 import { clipPolygon } from "lineclip";
+import { cellNeighbors, cellPoint, cellVertices, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Coastline } from "@/model/physical/coastline-generator";
 import { LAKE_SUBTYPES } from "@/model/physical/features-generator";
@@ -340,9 +341,9 @@ class BattlefieldModule {
       return point && Pack.findCell(point[0], point[1]);
     };
     const toPoint = (c: number): Point | undefined =>
-      c < cells.i.length ? cells.p[c] : grid.boundary?.[c - cells.i.length];
-    const triangles = [...new Set(nearby.flatMap(i => cells.v[i]))]
-      .map(v => pack.vertices.c[v])
+      c < cells.i.length ? cellPoint(cells, c) : grid.boundary?.[c - cells.i.length];
+    const triangles = [...new Set(nearby.flatMap(i => cellVertices(cells, i)))]
+      .map(v => vertexCells(pack.vertices, v))
       .filter(corners => corners?.every(c => toCell(c) !== undefined && toPoint(c)))
       .map(corners => ({
         corners: corners.map(c => toCell(c)!),
@@ -367,7 +368,7 @@ class BattlefieldModule {
     };
 
     // hills below the map's grain: a tenth of the rise to the neighbours, 4 to 100 m
-    const rise = cells.c[cell]
+    const rise = cellNeighbors(cells, cell)
       .filter(c => cells.h[c] >= 20)
       .map(c => Math.abs(heightToMeters(cells.h[c]) - heightToMeters(cells.h[cell])));
     const roughness = Math.min(Math.max(Math.max(0, ...rise) / 10, 4), 100);
@@ -450,7 +451,7 @@ class BattlefieldModule {
       const [bx, by] = atSite ? toField(sx, sy) : toField(burg.x, burg.y); // a port on its shore
       const radius = atSite ? drawnRadius : this.getBurgRadius(burg);
       if (!inView([bx, by], radius)) continue;
-      const polygon = cells.v[burg.cell].map(v => pack.vertices.p[v]);
+      const polygon = cellVertices(cells, burg.cell).map(v => vertexPoint(pack.vertices, v));
       field.burgs.push({
         x: bx,
         y: by,
@@ -1373,7 +1374,7 @@ class BattlefieldModule {
     if (burg) return [burg.x, burg.y];
 
     // the curves as drawn, about the cell only
-    const [cx, cy] = cells.p[cell];
+    const [cx, cy] = cellPoint(cells, cell);
     const reach = BattleSite.getSpacing() * 2;
     const close = (a: Point, b: Point): boolean => this.distanceToLine([cx, cy], [a, b]) < reach;
     const local = (points: number[][]): Point[] =>

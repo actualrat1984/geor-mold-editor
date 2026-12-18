@@ -2,6 +2,7 @@ import Alea from "alea";
 import { color, shuffler } from "d3";
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { type ENTITY_MULTIPLIERS, GOODS_DATA, GOODS_ICON_SET } from "@/data/goods";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Icons } from "@/model/icons";
 import { Options } from "@/model/options/options-model";
 import { Tags } from "@/model/tags";
@@ -112,7 +113,7 @@ export class GoodsModule {
     while (placed < count) {
       let cellId = -1;
       if (previous >= 0 && Math.random() < clustering) {
-        const near = cells.c[previous].filter(fits);
+        const near = cellNeighbors(cells, previous).filter(fits);
         if (near.length) cellId = near[Math.floor(Math.random() * near.length)];
       }
       if (cellId < 0) cellId = pickAnywhere();

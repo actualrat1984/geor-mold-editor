@@ -1,5 +1,6 @@
 import { FEATURE_SUBTYPE_LABELS } from "@/data/id-labels";
 import { DEAL_KINDS } from "@/model/economy/deals";
+import { cellPoint, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { Regiment } from "@/model/political/military-generator";
@@ -216,7 +217,7 @@ class EntityLookup {
       isAt: (ref, cell) =>
         pack.cells.r[cell] === ref.id || Boolean(this.byId(pack.rivers, ref.id)?.cells?.includes(cell)), // a confluence cell holds one river
       position: id => this.chainPoint(this.byId(pack.rivers, id)?.cells),
-      points: ref => (this.byId(pack.rivers, ref.id)?.cells || []).map(i => pack.cells.p[i]),
+      points: ref => (this.byId(pack.rivers, ref.id)?.cells || []).map(i => cellPoint(pack.cells, i)),
       context: ref => {
         const river = this.byId(pack.rivers, ref.id);
         const basin = this.byId(pack.rivers, river?.basin);
@@ -270,7 +271,7 @@ class EntityLookup {
       isAt: (ref, cell) => pack.cells.f[cell] === ref.id,
       highlight: id => `#map use[data-f='${id}']`,
       position: id => this.cellPoint(this.byId(pack.features, id)?.firstCell),
-      points: ref => (this.byId(pack.features, ref.id)?.vertices || []).map(i => pack.vertices.p[i]),
+      points: ref => (this.byId(pack.features, ref.id)?.vertices || []).map(i => vertexPoint(pack.vertices, i)),
       context: ref => this.byId(pack.features, ref.id)?.subtype || ""
     },
     zone: {
@@ -285,7 +286,7 @@ class EntityLookup {
       element: id => `zone${id}`,
       isAt: (ref, cell) => Boolean(this.byId(pack.zones, ref.id)?.cells?.includes(cell)),
       position: id => this.chainPoint(this.byId(pack.zones, id)?.cells),
-      points: ref => (this.byId(pack.zones, ref.id)?.cells || []).map(i => pack.cells.p[i]),
+      points: ref => (this.byId(pack.zones, ref.id)?.cells || []).map(i => cellPoint(pack.cells, i)),
       context: ref => this.byId(pack.zones, ref.id)?.type || ""
     },
     journey: {
@@ -752,7 +753,9 @@ class EntityLookup {
   }
 
   private cellPoint(cellId: number | undefined): Point | undefined {
-    return cellId === undefined ? undefined : pack.cells?.p?.[cellId];
+    return cellId === undefined || !pack.cells?.xy || cellId >= pack.cells.i.length
+      ? undefined
+      : cellPoint(pack.cells, cellId);
   }
 
   /** The middle of a cell chain: a river, a route or a zone is zoomed to its center, not to its start */
@@ -796,7 +799,7 @@ class EntityLookup {
   private cellPoints(assignments: ArrayLike<number>, id: number): Point[] {
     return Array.from(pack.cells.i)
       .filter(i => assignments[i] === id)
-      .map(i => pack.cells.p[i]);
+      .map(i => cellPoint(pack.cells, i));
   }
 }
 

@@ -1,6 +1,8 @@
 // Ge'or molds: a blank, zoomed region of Ge'or (coastline, lakes and generated relief, no politics) to build nations on.
 // A mold comes from an image of a coastline ("Import mold") or from a nation in the Ge'or atlas ("Generate mold").
 
+import { type Lists, listOf } from "@/model/graph/mesh";
+
 /** Land and water of a region, one byte per pixel: 1 land, 0 water. Row-major, `width` × `height` */
 export type Mold = {
   name: string;
@@ -30,6 +32,8 @@ export const MOLD_POINTS_DENSITY = 13; // the slider's top step, shown while a m
 const MOLD_POINTS = 200_000; // five times the cells of earlier molds: borders fine enough to draw counties
 const MAX_POINTS = 400_000;
 const MAX_SIDE = 1400; // masks are analysed at most this large
+// 8 × 8 land cells per grid cell (~8 km) put the atlas planet at ~5M cells: ~1 GB of JS heap with the flat mesh
+const PLANET_LAND_SUBDIVISION = 8;
 
 let active: Mold | null = null;
 
@@ -56,9 +60,10 @@ export const Molds = {
     for (let i = 0; i < mold.land.length; i++) land += mold.land[i] === 1 ? 1 : 0;
     return mold.land.length ? land / mold.land.length : 0;
   },
-  /** Atlas maps reserve part of the land budget for the detailed ownership grid. */
+  /** Atlas maps reserve part of the land budget for the detailed ownership grid; the atlas planet gets ~5M cells */
   landSubdivision(mold: Mold): number | undefined {
-    return !mold.owners && (mold.points ?? 0) > 250_000 ? 3 : 2;
+    if ((mold.points ?? 0) <= 250_000) return 2;
+    return mold.owners ? PLANET_LAND_SUBDIVISION : 3;
   },
   /** The atlas nation at a relative position: an index into `nations` (1-based), 0 for none */
   ownerAt(mold: Mold, u: number, v: number): number {
@@ -268,18 +273,18 @@ export function cleanMask(land: Uint8Array, width: number, height: number, setti
 }
 
 /** Breadth-first distance in cells from the nearest cell of the other kind */
-function distances(land: Uint8Array, neighbors: number[][]): Uint16Array {
+function distances(land: Uint8Array, neighbors: Lists): Uint16Array {
   const d = new Uint16Array(land.length).fill(65535);
   const queue: number[] = [];
   for (let i = 0; i < land.length; i++) {
-    if (neighbors[i].some(c => land[c] !== land[i])) {
+    if (listOf(neighbors, i).some(c => land[c] !== land[i])) {
       d[i] = 1;
       queue.push(i);
     }
   }
   for (let head = 0; head < queue.length; head++) {
     const i = queue[head];
-    for (const c of neighbors[i]) {
+    for (const c of listOf(neighbors, i)) {
       if (land[c] !== land[i] || d[c] <= d[i] + 1) continue;
       d[c] = d[i] + 1;
       queue.push(c);
@@ -291,7 +296,7 @@ function distances(land: Uint8Array, neighbors: number[][]): Uint16Array {
 type ReliefTools = {
   heights: Uint8Array;
   points: [number, number][];
-  neighbors: number[][];
+  neighbors: Lists;
   width: number;
   height: number;
   addHill: (x: number, y: number, height: string) => void;

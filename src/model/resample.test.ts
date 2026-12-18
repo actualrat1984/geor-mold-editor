@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import "./graph/grid-generator";
 import { Grid } from "@/model/graph/grid-generator";
+import { toXY } from "@/model/graph/mesh";
 import { Options } from "@/model/options/options-model";
 import { Features } from "@/model/physical/features-generator";
 import { Resample as Resampler } from "./resample";
@@ -10,7 +11,7 @@ it("resamples at the requested density and records it in the map", () => {
   options.map.graph = { width: 800, height: 600, points: 1000, sampling: "square", jitter: 0.9 };
   options.generation.graph.density = 2;
   vi.stubGlobal("grid", Grid.generate("old"));
-  vi.stubGlobal("pack", { cells: { p: [], g: [] }, rivers: [] });
+  vi.stubGlobal("pack", { cells: { xy: toXY([]), g: [] }, rivers: [] });
   Object.assign(Features, {
     markupGrid: () => {
       throw new Error("stop after resampling");
@@ -38,9 +39,9 @@ it("fills a wider extent beyond the old map with sea, keeping the old land", () 
   parent.cells.h.fill(50);
   parent.cells.temp = new Int8Array(parent.points.length);
   parent.cells.prec = new Uint8Array(parent.points.length);
-  const points = parent.points.map(([x, y]) => [x, y]);
+  const points = parent.points.map(([x, y]): [number, number] => [x, y]);
   vi.stubGlobal("grid", parent);
-  vi.stubGlobal("pack", { cells: { p: points, g: points.map((_, i) => i) }, rivers: [] });
+  vi.stubGlobal("pack", { cells: { xy: toXY(points), g: points.map((_, i) => i) }, rivers: [] });
   Object.assign(Features, {
     markupGrid: () => {
       throw new Error("stop after resampling");

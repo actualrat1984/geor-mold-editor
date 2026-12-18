@@ -3,6 +3,7 @@
 
 import { DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
 import { Markets } from "@/model/economy/markets-generator";
+import { cellNeighbors, cellPoint } from "@/model/graph/mesh";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import { noFinance, States } from "@/model/political/states-generator";
@@ -96,7 +97,7 @@ function createInnermostFinder(totalCells: number) {
     }
     const queue: number[] = [];
     for (const cell of group) {
-      const neighbors = cells.c[cell];
+      const neighbors = cellNeighbors(cells, cell);
       for (let i = 0; i < neighbors.length; i++) {
         if (stamp[neighbors[i]] !== mark) {
           depth[cell] = 0;
@@ -108,7 +109,7 @@ function createInnermostFinder(totalCells: number) {
     for (let head = 0; head < queue.length; head++) {
       const cell = queue[head];
       const d = depth[cell] + 1;
-      const neighbors = cells.c[cell];
+      const neighbors = cellNeighbors(cells, cell);
       for (let i = 0; i < neighbors.length; i++) {
         const n = neighbors[i];
         if (stamp[n] === mark && depth[n] === -1) {
@@ -138,7 +139,7 @@ function createNations(mold: Mold): void {
 
   for (const cell of cells.i) {
     if (cells.h[cell] < 20) continue;
-    const owner = Molds.ownerAt(mold, cells.p[cell][0] / width, cells.p[cell][1] / height);
+    const owner = Molds.ownerAt(mold, cellPoint(cells, cell)[0] / width, cellPoint(cells, cell)[1] / height);
     const nation = owner ? mold.nations?.[owner - 1] : undefined;
     if (!nation) continue;
     let entry = groups.get(nation.key);
@@ -155,7 +156,7 @@ function createNations(mold: Mold): void {
   for (const { nation, cells: group } of groups.values()) {
     const stateId = states.length;
     const center = findInnermost(group);
-    const [x, y] = cells.p[center];
+    const [x, y] = cellPoint(cells, center);
     const burgId = burgs.length;
 
     const burg: Burg = {

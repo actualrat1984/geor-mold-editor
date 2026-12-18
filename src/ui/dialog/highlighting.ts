@@ -16,7 +16,7 @@ export function applyLineHighlighting(
   if (!viewbox || !dialog) return;
 
   const highlight = debounce((event: MouseEvent | TouchEvent) => {
-    if (!(event.target instanceof Element) || !pack.cells?.p) return;
+    if (!(event.target instanceof Element) || !pack.cells?.xy) return;
 
     const [x, y] = getPointer(event, viewbox);
     const cellId = Pack.findCell(x, y);

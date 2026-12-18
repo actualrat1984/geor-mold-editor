@@ -1,6 +1,7 @@
 import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { FEATURE_SUBTYPE_LABELS } from "@/data/id-labels";
+import { cellPoint, vertexPoint } from "@/model/graph/mesh";
 import {
   type Feature,
   Features,
@@ -380,8 +381,8 @@ function zoomToFeature(element: HTMLElement): void {
   const feature = getFeature(element);
   const points =
     feature.type === "ocean"
-      ? oceanCells(feature.i).map(cellId => pack.cells.p[cellId])
-      : feature.vertices.map(vertex => pack.vertices.p[vertex]).filter(Boolean);
+      ? oceanCells(feature.i).map(cellId => cellPoint(pack.cells, cellId))
+      : feature.vertices.map(vertex => vertexPoint(pack.vertices, vertex)).filter(Boolean);
   if (!points.length) return;
 
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { cellPoint, toLists, toXY } from "@/model/graph/mesh";
 import { MIN_NAVIGABLE_FLUX, Rivers } from "@/model/physical/river-generator";
 import { Routes } from "./routes-generator";
 
@@ -11,7 +12,7 @@ describe("RoutesModule river-aware water cost", () => {
         h: [] as number[],
         r: [] as number[],
         fl: [] as number[],
-        p: [] as [number, number][],
+        xy: toXY([] as [number, number][]),
         t: [] as number[],
         g: [] as number[]
       },
@@ -31,14 +32,14 @@ describe("RoutesModule river-aware water cost", () => {
       h: [20, 25, 25, 25, 25, 5], // 5 is sea
       r: [0, 1, 1, 2, 2, 0],
       fl: [0, MIN_NAVIGABLE_FLUX, MIN_NAVIGABLE_FLUX + 50, MIN_NAVIGABLE_FLUX, MIN_NAVIGABLE_FLUX + 50, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [20, 0],
         [10, 5],
         [20, 5],
         [30, 0]
-      ],
+      ]),
       t: [1, 1, 1, 1, 1, -1],
       g: [0, 0, 0, 0, 0, 0]
     } as any;
@@ -67,11 +68,11 @@ describe("RoutesModule river-aware water cost", () => {
       h: [20, 25, 25],
       r: [0, 1, 1],
       fl: [0, MIN_NAVIGABLE_FLUX, MIN_NAVIGABLE_FLUX - 1],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [20, 0]
-      ],
+      ]),
       t: [1, 1, 1],
       g: [0, 0, 0]
     } as any;
@@ -93,11 +94,11 @@ describe("RoutesModule river-aware water cost", () => {
       h: [25, 5, 5],
       r: [0, 0, 0],
       fl: [0, 0, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [0, 10]
-      ],
+      ]),
       t: [1, -1, -1],
       g: [0, 0, 0]
     } as any;
@@ -116,11 +117,11 @@ describe("RoutesModule river-aware water cost", () => {
       r: [0, 0, 0],
       fl: [0, 0, 0],
       haven: [1, 0, 0], // cell 0's haven is cell 1
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [0, 10]
-      ],
+      ]),
       t: [1, -1, -1],
       g: [0, 0, 0]
     } as any;
@@ -138,7 +139,7 @@ describe("RoutesModule river-aware water cost", () => {
       h: [25, 25, 25, 5, 5, 5, 5],
       r: [0, 1, 1, 0, 0, 0, 0],
       fl: [0, MIN_NAVIGABLE_FLUX, MIN_NAVIGABLE_FLUX + 50, 0, 0, 0, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [20, 0],
@@ -146,7 +147,7 @@ describe("RoutesModule river-aware water cost", () => {
         [25, 5],
         [25, -5],
         [30, 0]
-      ],
+      ]),
       t: [1, 1, 1, -1, -1, -1, -2],
       g: [0, 0, 0, 0, 0, 0, 0]
     } as any;
@@ -162,11 +163,11 @@ describe("RoutesModule river-aware water cost", () => {
       h: [20, 25, 25],
       r: [0, 0, 1],
       fl: [0, 0, MIN_NAVIGABLE_FLUX],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [20, 0]
-      ],
+      ]),
       t: [1, 1, 1],
       g: [0, 0, 0]
     } as any;
@@ -190,20 +191,20 @@ describe("RoutesModule.findWaterPath", () => {
         fl: [0, 0, 0, 0, 0],
         haven: [1, 0, 0, 0, destinationHaven],
         burg: [1, 0, 0, 0, 2],
-        c: [
+        c: toLists([
           [1, 2],
           [0, 2, 3],
           [0, 1, 3, 4],
           [1, 2, 4],
           [2, 3]
-        ],
-        p: [
+        ]),
+        xy: toXY([
           [0, 0],
           [10, 0],
           [10, 10],
           [20, 0],
           [30, 0]
-        ],
+        ]),
         t: [1, -1, -2, -1, 1],
         g: [0, 0, 0, 0, 0]
       },
@@ -258,7 +259,7 @@ describe("RoutesModule.addMeandering", () => {
         h: [] as number[],
         r: [] as number[],
         fl: [] as number[],
-        p: [] as [number, number][],
+        xy: toXY([] as [number, number][]),
         t: [] as number[],
         g: [] as number[],
         burg: [] as number[]
@@ -279,14 +280,14 @@ describe("RoutesModule.addMeandering", () => {
       h: [20, 25, 25, 25, 25, 5],
       r: [0, 1, 1, 1, 1, 0],
       fl: [0, 200, 200, 200, 200, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [25, 0],
         [40, 0],
         [55, 0],
         [70, 0]
-      ],
+      ]),
       t: [1, 1, 1, 1, 1, -1],
       g: [0, 0, 0, 0, 0, 0],
       burg: [0, 0, 0, 0, 0, 0]
@@ -298,7 +299,7 @@ describe("RoutesModule.addMeandering", () => {
   it("emits an anchor for each input cell and interior meander points between river-edge anchors", () => {
     setupRiverPack();
     const routeCells = [1, 2, 3, 4];
-    const anchors = routeCells.map(c => globalThis.pack.cells.p[c]);
+    const anchors = routeCells.map(c => cellPoint(globalThis.pack.cells, c));
     const result = Routes.addMeandering(routeCells, anchors);
 
     // Every input cell appears in the output, and interpolation produces extra points.
@@ -314,11 +315,11 @@ describe("RoutesModule.addMeandering", () => {
       h: [5, 5, 5],
       r: [0, 0, 0],
       fl: [0, 0, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [20, 0]
-      ],
+      ]),
       t: [-1, -1, -1],
       g: [0, 0, 0],
       burg: [0, 0, 0]
@@ -327,7 +328,7 @@ describe("RoutesModule.addMeandering", () => {
     Routes.sync();
 
     const routeCells = [0, 1, 2];
-    const anchors = routeCells.map(c => globalThis.pack.cells.p[c]);
+    const anchors = routeCells.map(c => cellPoint(globalThis.pack.cells, c));
     const result = Routes.addMeandering(routeCells, anchors);
 
     expect(result.length).toBe(routeCells.length);
@@ -338,8 +339,8 @@ describe("RoutesModule.addMeandering", () => {
     setupRiverPack();
     const downstreamCells = [1, 2, 3, 4];
     const upstreamCells = downstreamCells.slice().reverse();
-    const downstreamAnchors = downstreamCells.map(c => globalThis.pack.cells.p[c]);
-    const upstreamAnchors = upstreamCells.map(c => globalThis.pack.cells.p[c]);
+    const downstreamAnchors = downstreamCells.map(c => cellPoint(globalThis.pack.cells, c));
+    const upstreamAnchors = upstreamCells.map(c => cellPoint(globalThis.pack.cells, c));
 
     const down = Routes.addMeandering(downstreamCells, downstreamAnchors);
     const up = Routes.addMeandering(upstreamCells, upstreamAnchors);
@@ -365,14 +366,14 @@ describe("RoutesModule.addMeandering", () => {
       h: [20, 25, 25, 25, 25, 25],
       r: [0, 1, 1, 1, 2, 2],
       fl: [0, 200, 200, 300, 200, 200],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [25, 0],
         [40, 0],
         [40, 15],
         [40, 30]
-      ],
+      ]),
       t: [1, 1, 1, 1, 1, 1],
       g: [0, 0, 0, 0, 0, 0],
       burg: [0, 0, 0, 0, 0, 0]
@@ -384,7 +385,7 @@ describe("RoutesModule.addMeandering", () => {
     Routes.sync();
 
     const routeCells = [5, 4, 3, 2, 1];
-    const anchors = routeCells.map(c => globalThis.pack.cells.p[c]);
+    const anchors = routeCells.map(c => cellPoint(globalThis.pack.cells, c));
     const result = Routes.addMeandering(routeCells, anchors);
 
     // The cellId sequence should transition through the route order, with no spurious gaps.
@@ -447,7 +448,7 @@ describe("RoutesModule.addMeandering", () => {
   it("buildLinks does not create self-links from interior meander points", () => {
     setupRiverPack();
     const routeCells = [1, 2, 3, 4];
-    const anchors = routeCells.map(c => globalThis.pack.cells.p[c]);
+    const anchors = routeCells.map(c => cellPoint(globalThis.pack.cells, c));
     const result = Routes.addMeandering(routeCells, anchors);
 
     const route = { i: 0, group: "searoutes", feature: 0, points: result };
@@ -472,7 +473,7 @@ describe("RoutesModule.addMeandering", () => {
     const polygon = Rivers.addMeandering(riverCells);
 
     // Route geometry along the same cells (downstream), anchored at cell centers internally
-    const routeAnchors = riverCells.map(c => globalThis.pack.cells.p[c]);
+    const routeAnchors = riverCells.map(c => cellPoint(globalThis.pack.cells, c));
     const route = Routes.addMeandering(riverCells, routeAnchors);
 
     // Same number of points, and every x/y coincides — the route overlays the river exactly.
@@ -492,7 +493,7 @@ describe("RoutesModule.addMeandering", () => {
       h: [20, 25, 25, 25, 25, 25, 5],
       r: [0, 1, 1, 1, 1, 1, 0],
       fl: [0, 200, 200, 200, 200, 200, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [0, 0],
         [15, 16],
@@ -500,7 +501,7 @@ describe("RoutesModule.addMeandering", () => {
         [45, 16],
         [60, 0],
         [75, 5]
-      ],
+      ]),
       t: [1, 1, 1, 1, 1, 1, -1],
       g: [0, 0, 0, 0, 0, 0, 0],
       burg: [0, 0, 0, 0, 0, 0, 0]
@@ -512,7 +513,7 @@ describe("RoutesModule.addMeandering", () => {
 
     // Anchors are never moved by relaxation, so each cell center appears verbatim in the polygon.
     const anchorIndexOf = (cell: number) => {
-      const [cx, cy] = globalThis.pack.cells.p[cell];
+      const [cx, cy] = cellPoint(globalThis.pack.cells, cell);
       return polygon.findIndex((point: number[]) => point[0] === cx && point[1] === cy);
     };
     const from = anchorIndexOf(2);
@@ -522,7 +523,7 @@ describe("RoutesModule.addMeandering", () => {
     const runCells = [2, 3, 4];
     const route = Routes.addMeandering(
       runCells,
-      runCells.map(c => globalThis.pack.cells.p[c])
+      runCells.map(c => cellPoint(globalThis.pack.cells, c))
     );
 
     expect(route.length).toBe(polygonSlice.length);
@@ -627,7 +628,7 @@ describe("ensureRouteGroupStyles", () => {
     globalThis.window = globalThis.window || ({} as any);
     globalThis.grid = { cells: { temp: [20] } } as any;
     globalThis.pack = {
-      cells: { h: [], r: [], fl: [], p: [], t: [], g: [] },
+      cells: { h: [], r: [], fl: [], xy: toXY([]), t: [], g: [] },
       rivers: [],
       routes: [
         { i: 0, group: "roads", points: [] },

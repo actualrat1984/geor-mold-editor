@@ -13,6 +13,7 @@ import {
   scaleLinear,
   select
 } from "d3";
+import { cellPoint } from "@/model/graph/mesh";
 import type { Feature } from "@/model/physical/features-generator";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { Province } from "@/model/political/provinces-generator";
@@ -23,7 +24,6 @@ import { Csv } from "@/services/io/csv";
 import { getFileName } from "@/services/io/file-name";
 import { Dialog } from "@/ui/dialog/dialog";
 import { Tooltip } from "@/ui/hover-tooltip";
-
 import { zoomTo } from "@/ui/map/zoom";
 import { toast } from "@/ui/toasts";
 import { getLatitude, getLongitude } from "@/utils/common-utils";
@@ -506,7 +506,7 @@ function open(cells: number[], routeLen: number, isRiver: boolean): void {
     ];
     const rows = chartData.points.map((_, k) => {
       const cell = chartData.cell[k];
-      const [x, y] = pack.cells.p[cells[k]];
+      const [x, y] = cellPoint(pack.cells, cells[k]);
       const h = pack.cells.h[cell];
       const burgId = pack.cells.burg[cell];
       const pop = pack.cells.pop[cell];

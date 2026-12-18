@@ -1,35 +1,36 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { GraphOverride } from "./graph-override";
+import { toLists, toVertexCells, toXY, vertexCount, vertexPoint } from "./mesh";
 
 // square of 4 cells sharing the central vertex 0
 const createGraph = () => ({
   cells: {
     i: [0, 1, 2, 3],
-    v: [
+    v: toLists([
       [0, 1, 2],
       [0, 2, 3],
       [0, 3, 4],
       [0, 4, 1]
-    ],
+    ]),
     f: [1, 1, 1, 1],
     area: new Uint16Array(4)
   },
   vertices: {
-    p: [
+    xy: toXY([
       [10, 10],
       [0, 0],
       [20, 0],
       [20, 20],
       [0, 20]
-    ],
-    c: [
+    ]),
+    c: toVertexCells([
       [0, 1, 2],
-      [0, 1],
-      [0, 1],
-      [1, 2],
-      [2, 3]
-    ],
-    v: [[], [], [], [], []]
+      [0, 1, 9],
+      [0, 1, 9],
+      [1, 2, 9],
+      [2, 3, 9]
+    ]), // 9: a boundary point, no cell
+    v: new Int32Array(15).fill(-1)
   },
   features: [0, { i: 1, vertices: [1, 2, 3, 4], area: 400 }]
 });
@@ -38,31 +39,31 @@ const createGraph = () => ({
 const createGraphWithOcean = () => ({
   cells: {
     i: [0, 1, 2, 3],
-    v: [
+    v: toLists([
       [0, 1, 2],
       [0, 2, 3],
       [0, 3, 4],
       [0, 4, 1]
-    ],
+    ]),
     f: [1, 1, 2, 2],
     area: new Uint16Array([100, 100, 150, 150])
   },
   vertices: {
-    p: [
+    xy: toXY([
       [10, 10],
       [0, 0],
       [20, 0],
       [20, 20],
       [0, 20]
-    ],
-    c: [
-      [0, 1, 2, 3],
-      [0, 1],
-      [0, 1],
-      [1, 2],
-      [2, 3]
-    ],
-    v: [[], [], [], [], []]
+    ]),
+    c: toVertexCells([
+      [0, 1, 2],
+      [0, 1, 9],
+      [0, 1, 9],
+      [1, 2, 9],
+      [2, 3, 9]
+    ]),
+    v: new Int32Array(15).fill(-1)
   },
   features: [
     0,
@@ -81,7 +82,7 @@ describe("GraphOverride", () => {
   it("moves a vertex and keeps the change in the state", () => {
     GraphOverride.movePackVertex(0, [12.34, 13.5]);
 
-    expect(pack.vertices.p[0]).toEqual([12.34, 13.5]);
+    expect(vertexPoint(pack.vertices, 0)).toEqual([12.34, 13.5]);
     expect(GraphOverride.state).toEqual({
       pack: {
         vertices: {
@@ -128,8 +129,8 @@ describe("GraphOverride", () => {
 
     GraphOverride.revert();
 
-    expect(pack.vertices.p[0]).toEqual([10, 10]);
-    expect(pack.vertices.p[2]).toEqual([20, 0]);
+    expect(vertexPoint(pack.vertices, 0)).toEqual([10, 10]);
+    expect(vertexPoint(pack.vertices, 2)).toEqual([20, 0]);
     expect(GraphOverride.state).toEqual({});
     expect(pack.cells.area[0]).not.toBe(movedArea); // derived areas follow the restored vertices
   });
@@ -141,7 +142,7 @@ describe("GraphOverride", () => {
     globalThis.pack = createGraph() as unknown as typeof globalThis.pack; // reGraph
     GraphOverride.restore(state);
 
-    expect(pack.vertices.p[0]).toEqual([12, 13]);
+    expect(vertexPoint(pack.vertices, 0)).toEqual([12, 13]);
     expect(GraphOverride.state).toEqual(state); // restored overrides are saved again
   });
 
@@ -152,7 +153,7 @@ describe("GraphOverride", () => {
     expect(GraphOverride.state).toEqual({}); // not applied to the new graph yet, nothing to save
     GraphOverride.restore();
 
-    expect(pack.vertices.p[0]).toEqual([12, 13]);
+    expect(vertexPoint(pack.vertices, 0)).toEqual([12, 13]);
   });
 
   it("drops overrides the rebuilt graph no longer fits", () => {
@@ -179,9 +180,9 @@ describe("GraphOverride", () => {
 
     GraphOverride.restore(state as never);
 
-    expect(pack.vertices.p[0]).toEqual([12, 13]);
-    expect(pack.vertices.p[2]).toEqual([20, 0]);
-    expect(pack.vertices.p[9]).toBeUndefined();
+    expect(vertexPoint(pack.vertices, 0)).toEqual([12, 13]);
+    expect(vertexPoint(pack.vertices, 2)).toEqual([20, 0]);
+    expect(vertexCount(pack.vertices)).toBe(5);
     expect(GraphOverride.state).toEqual({
       pack: {
         vertices: {
@@ -203,31 +204,31 @@ describe("GraphOverride", () => {
 
     // reGraph that renumbers the vertices: the central one moves to id 4, vertex 2 is generated elsewhere
     const rebuilt = createGraph();
-    rebuilt.vertices.p = [
+    rebuilt.vertices.xy = toXY([
       [0, 0],
       [20, 1],
       [20, 20],
       [0, 20],
       [10, 10 + 1e-9]
-    ];
-    rebuilt.cells.v = [
+    ]);
+    rebuilt.cells.v = toLists([
       [4, 0, 1],
       [4, 1, 2],
       [4, 2, 3],
       [4, 3, 0]
-    ];
-    rebuilt.vertices.c = [
-      [0, 3],
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [0, 1, 2, 3]
-    ];
+    ]);
+    rebuilt.vertices.c = toVertexCells([
+      [0, 3, 9],
+      [0, 1, 9],
+      [1, 2, 9],
+      [2, 3, 9],
+      [0, 1, 2]
+    ]);
     globalThis.pack = rebuilt as unknown as typeof globalThis.pack;
     GraphOverride.restore(state);
 
-    expect(pack.vertices.p[4]).toEqual([12, 13]);
-    expect(pack.vertices.p[1]).toEqual([20, 1]);
+    expect(vertexPoint(pack.vertices, 4)).toEqual([12, 13]);
+    expect(vertexPoint(pack.vertices, 1)).toEqual([20, 1]);
     expect(GraphOverride.state).toEqual({
       pack: {
         vertices: {
