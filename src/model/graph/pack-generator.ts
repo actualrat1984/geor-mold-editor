@@ -90,11 +90,13 @@ class PackModule {
         const step = spacing / fine;
         for (let a = 0; a < fine; a++) {
           for (let b = 0; b < fine; b++) {
-            const sub = (fine <= 16 ? i * 1024 + a * 32 : i * 4096 + a * 64) + b + 0.37; // keeps <=16 saved boxes identical
-            const px = rn(x + (a + 0.5 - fine / 2) * step + jitter(sub) * step * 0.6, 3);
-            const py = rn(y + (b + 0.5 - fine / 2) * step + jitter(sub + 0.5) * step * 0.6, 3);
+            const sub =
+              (fine <= 16 ? i * 1024 + a * 32 : fine <= 48 ? i * 4096 + a * 64 : i * 65536 + a * 256) + b + 0.37; // preserves <=16 and <=48 boxes
+            const dec = fine > 48 ? 4 : 3;
+            const px = rn(x + (a + 0.5 - fine / 2) * step + jitter(sub) * step * 0.6, dec);
+            const py = rn(y + (b + 0.5 - fine / 2) * step + jitter(sub + 0.5) * step * 0.6, dec);
             if (px <= 0 || py <= 0 || px >= mapWidth || py >= mapHeight) continue;
-            const key = px * 1e6 + py;
+            const key = fine > 48 ? Math.round(px * 1e4) * 67_108_864 + Math.round(py * 1e4) : px * 1e6 + py;
             if (seen.has(key)) continue;
             seen.add(key);
             addNewPoint(i, px, py, interpolate(i, px, py));

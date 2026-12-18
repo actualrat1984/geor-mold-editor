@@ -15,6 +15,7 @@ export type Mold = {
   points?: number; // grid cells, for molds that need more than the default (the whole planet)
   owners?: Uint16Array;
   nations?: MoldNation[];
+  refine?: [number, number, number, number, number][]; // normalized [l, t, r, b, side] pre-refined regions
 };
 
 /** A region's place on the atlas planet sheet (8000 × 4000 units), for writing changes back */
@@ -47,7 +48,7 @@ export const Molds = {
   },
   /** Grid cells for a mold: its own request within limits, or the default */
   points(mold: Mold): number {
-    return Math.round(Math.min(MAX_POINTS, Math.max(10_000, mold.points ?? (mold.owners ? 72_000 : MOLD_POINTS))));
+    return Math.round(Math.min(MAX_POINTS, Math.max(10_000, mold.points ?? (mold.owners ? 120_000 : MOLD_POINTS))));
   },
   /** Share of pixels in the mold that are land (0..1) */
   landShare(mold: Mold): number {

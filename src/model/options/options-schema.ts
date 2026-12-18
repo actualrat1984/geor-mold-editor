@@ -312,7 +312,7 @@ export const mapSchema = z.strictObject({
       .optional(),
     landSubdivision: z.number().int().min(1).max(3).optional(),
     refine: z
-      .array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number().int().min(2).max(48)]))
+      .array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number().int().min(2).max(160)]))
       .optional()
   }),
   geography,

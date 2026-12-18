@@ -55,7 +55,7 @@ export function drawScaleBar(
 
   const texts = content.append("g").attr("text-anchor", "middle").attr("font-family", "var(--serif)");
   const total = (length * options.map.units.distance.scale) / scaleLevel;
-  const decimals = total < 5 ? 1 : 0;
+  const decimals = total < 1 ? 2 : total < 10 ? 1 : 0;
   texts
     .selectAll("text")
     .data(range(0, 6))
@@ -117,7 +117,8 @@ export function drawScaleBar(
       val = rn(val, -1); // round to 10
     else if (val > 1)
       val = rn(val); // round to 1
-    else val = Math.max(0.1, rn(val, 1)); // Ge'or: deep zoom sub-kilometer scale bar
+    else if (val > 0.2) val = rn(val, 1);
+    else val = Math.max(0.05, rn(val, 2)); // Ge'or: deep zoom sub-kilometer scale bar down to 50m
     const length = (val * scaleLevel) / options.map.units.distance.scale; // actual length in pixels on this scale
     return length;
   }

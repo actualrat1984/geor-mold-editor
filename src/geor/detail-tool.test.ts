@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
+import { mapSchema } from "@/model/options/options-schema";
 import { boxSideAt, estimateAdded, remapOrigin } from "./detail-tool";
 
 describe("Ge'or Add detail", () => {
+  it("keeps the finest box a user can add when the map is saved and loaded", () => {
+    const graph = { ...Options.getDefaultOptions().map.graph, refine: [[0, 0, 10, 10, 160]] };
+    expect(mapSchema.shape.graph.safeParse(graph).success).toBe(true);
+  });
+
   it("splits only the land inside a box, keeps every cell outside it and counts what it adds", () => {
     const previous = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
     try {
@@ -73,5 +79,29 @@ describe("Ge'or Add detail", () => {
     expect(boxSideAt(12, 50, [10, 10, 90, 90, 32], 10, 2)).toBe(16);
     expect(boxSideAt(50, 50, [10, 10, 90, 90, 32], 10, 2)).toBe(32);
     expect(boxSideAt(12, 50, [10, 10, 90, 90, 16], 10, 2)).toBe(16);
+    expect(boxSideAt(15, 50, [10, 10, 90, 90, 128], 10, 2)).toBe(32);
+    expect(boxSideAt(25, 50, [10, 10, 90, 90, 128], 10, 2)).toBe(64);
+    expect(boxSideAt(50, 50, [10, 10, 90, 90, 128], 10, 2)).toBe(128);
+  });
+
+  it("rebuilds fine (>48) detail boxes deterministically", () => {
+    const previous = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      options.map.graph = { width: 100, height: 100, points: 25, sampling: "square", jitter: 0.9, landSubdivision: 2 };
+      globalThis.grid = Grid.generate("fine64-seed", options.map.graph);
+      grid.cells.h = new Uint8Array(grid.points.length).fill(50);
+      grid.cells.t = new Int8Array(grid.points.length).fill(2);
+      grid.cells.f = new Uint16Array(grid.points.length).fill(1);
+      globalThis.pack = {} as typeof pack;
+      options.map.graph.refine = [[40, 40, 60, 60, 64]];
+      Pack.generate();
+      const first = pack.cells.p.map(p => p.join());
+      expect(first.length).toBeGreaterThan(2000);
+      Pack.generate();
+      expect(pack.cells.p.map(p => p.join())).toEqual(first);
+    } finally {
+      Object.assign(globalThis, previous);
+    }
   });
 });

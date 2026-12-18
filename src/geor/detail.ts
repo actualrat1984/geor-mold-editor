@@ -7,8 +7,14 @@ export type DetailBox = [number, number, number, number, number]; // left, top, 
 /** Smooth transition ring along the inner edge of new fine (>16) boxes without moving existing <=16 boxes */
 export function boxSideAt(x: number, y: number, [l, t, r, b, n]: DetailBox, spacing: number, baseSide: number): number {
   if (x < l || x > r || y < t || y > b) return 0;
+  if (n > 48 && r - l >= spacing * 6 && b - t >= spacing * 6) {
+    const edge = Math.min(x - l, r - x, y - t, b - y);
+    if (edge < spacing) return Math.max(baseSide, Math.ceil(n / 4));
+    if (edge < spacing * 2) return Math.max(baseSide, Math.ceil(n / 2));
+  }
   if (
     n > 16 &&
+    n <= 48 &&
     r - l >= spacing * 4 &&
     b - t >= spacing * 4 &&
     (x - l < spacing || r - x < spacing || y - t < spacing || b - y < spacing)
@@ -169,11 +175,19 @@ export function refineLand(
   const sx = options.map.graph.width / width,
     sy = options.map.graph.height / height;
   const centre = (i: number) => [((i % width) + 0.5) * sx, (Math.floor(i / width) + 0.5) * sy] as const;
-  // land the user refined finer than a pixel keeps its own cells
+  // land the user refined finer than a pixel (or subpixel) keeps its own cells
+  const subSet = new Set(detail.subpixels ?? []);
   const finer = (pixel: number) => {
     if (pixel < 0 || !fineSide) return false;
-    const parent = Grid.findCell(...centre(pixel - 1));
-    return grid.cells.h[parent] >= 20 && grid.spacing / fineSide(...grid.points[parent]) < Math.max(sx, sy);
+    const idx = pixel - 1;
+    const [px, py] = centre(idx);
+    const parent = Grid.findCell(px, py);
+    if (grid.cells.h[parent] < 20) return false;
+    const [gx, gy] = grid.points[parent];
+    if (!spread) return grid.spacing / fineSide(gx, gy) < Math.max(sx, sy); // maps saved before keep their cells
+    if (Math.abs(px - gx) > grid.spacing * 0.48 || Math.abs(py - gy) > grid.spacing * 0.48) return false;
+    const target = subSet.has(idx) ? Math.max(sx, sy) / 3 : Math.max(sx, sy);
+    return grid.spacing / fineSide(gx, gy) < target;
   };
   const used = fineSide ? pixels.filter(pixel => !finer(pixel)) : pixels.slice(); // the shore must not enter the plan
   const covered = new Uint8Array(width * height);

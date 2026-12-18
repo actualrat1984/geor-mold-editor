@@ -33,14 +33,14 @@ const HIDDEN = [
 
 const CELL_VS = `#version 300 es
 in vec2 aPos; in float aCell;
-uniform vec4 uView; // scale, x, y, unused
+uniform vec4 uView; // scale, originX, originY, unused (origin in float64 map units prevents 2000x float32 jitter)
 uniform vec2 uSize; // css px
 uniform highp sampler2D uCells; uniform sampler2D uPalette; uniform sampler2D uBiomes; uniform sampler2D uStates;
 uniform int uMode; uniform float uBiomesAlpha; uniform float uStatesAlpha;
 uniform vec3 uOcean; uniform vec3 uShallow; uniform vec3 uLand; uniform vec3 uLake; uniform bool uShowLakes;
 flat out vec4 vColor;
 void main(){
-  vec2 s=(aPos*uView.x+uView.yz)/uSize;
+  vec2 s=((aPos-uView.yz)*uView.x)/uSize;
   gl_Position=vec4(s.x*2.0-1.0,1.0-s.y*2.0,0.0,1.0);
   int id=int(aCell+0.5);
   vec4 c=texelFetch(uCells,ivec2(id%${TEX_WIDTH},id/${TEX_WIDTH}),0); // state (or lake flag when water), province, biome, height
@@ -114,7 +114,7 @@ const RIVER_VS = `#version 300 es
 in vec2 aPos;
 uniform vec4 uView; uniform vec2 uSize;
 void main(){
-  vec2 s=(aPos*uView.x+uView.yz)/uSize;
+  vec2 s=((aPos-uView.yz)*uView.x)/uSize;
   gl_Position=vec4(s.x*2.0-1.0,1.0-s.y*2.0,0.0,1.0);
 }`;
 const RIVER_FS = `#version 300 es
@@ -126,7 +126,7 @@ uniform vec4 uView; uniform vec2 uSize; uniform float uColumns; uniform float uS
 out vec2 vUv;
 void main(){
   vec2 m=aIcon.xy+aCorner*aIcon.z;
-  vec2 s=(m*uView.x+uView.yz)/uSize;
+  vec2 s=((m-uView.yz)*uView.x)/uSize;
   gl_Position=vec4(s.x*2.0-1.0,1.0-s.y*2.0,0.0,1.0);
   float col=mod(aIcon.w,uColumns), row=floor(aIcon.w/uColumns);
   vUv=(vec2(col,row)+aCorner)/vec2(uColumns,ceil(uSlots/uColumns));
@@ -691,12 +691,14 @@ class MapGL {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       const cl = this.cellLoc!;
+      const camX = -viewport.x / viewport.scale;
+      const camY = -viewport.y / viewport.scale;
       const bAlpha = Layers.isOn("biomes") ? style.biomesAlpha : 0;
       const sAlpha = Layers.isOn("states") ? style.statesAlpha : 0;
       const showLakes = Layers.isOn("lakes") ? 1 : 0;
       const cells = (mode: number, alpha = 1, raw = false) => {
         gl.useProgram(this.cellProgram!);
-        gl.uniform4f(cl.uView, viewport.scale, viewport.x, viewport.y, 0);
+        gl.uniform4f(cl.uView, viewport.scale, camX, camY, 0);
         gl.uniform2f(cl.uSize, cssW, cssH);
         gl.uniform1i(cl.uMode, mode);
         gl.uniform1i(cl.uRaw, raw ? 1 : 0);
@@ -734,7 +736,7 @@ class MapGL {
         cells(4); // ocean + lakes + land + biomes in one pass, relief on top, then states
         const rl = this.reliefLoc!;
         gl.useProgram(this.reliefProgram!);
-        gl.uniform4f(rl.uView, viewport.scale, viewport.x, viewport.y, 0);
+        gl.uniform4f(rl.uView, viewport.scale, camX, camY, 0);
         gl.uniform2f(rl.uSize, cssW, cssH);
         gl.uniform1f(rl.uAlpha, style.reliefAlpha * reliefFade);
         gl.activeTexture(gl.TEXTURE0);
@@ -756,7 +758,7 @@ class MapGL {
         if (this.riverVertices > 0) {
           const rvl = this.riverLoc!;
           gl.useProgram(this.riverProgram!);
-          gl.uniform4f(rvl.uView, viewport.scale, viewport.x, viewport.y, 0);
+          gl.uniform4f(rvl.uView, viewport.scale, camX, camY, 0);
           gl.uniform2f(rvl.uSize, cssW, cssH);
           gl.uniform4f(rvl.uColor, ...style.riverColor);
           gl.bindVertexArray(this.riverVao);

@@ -26,11 +26,12 @@ describe("Ge'or camera zones", () => {
       160,
       80
     );
-    expect(zones).toHaveLength(2048);
+    expect(zones).toHaveLength(8192);
     expect(total).toBe(9);
     expect(visibleRanges(zones, { x: 0, y: 0, scale: 1 }, 160, 80)).toEqual([{ first: 0, count: 9 }]);
     expect(visibleRanges(zones, { x: -27, y: 0, scale: 10 }, 25, 100)).toEqual([{ first: 0, count: 6 }]);
     expect(visibleRanges(zones, { x: -46300, y: -23300, scale: 300 }, 200, 200)).toEqual([{ first: 6, count: 3 }]);
+    expect(visibleRanges(zones, { x: -309900, y: -155900, scale: 2000 }, 200, 200)).toEqual([{ first: 6, count: 3 }]);
   });
 
   it("groups relief instances into 2,048 zones and culls offscreen symbols at deep zoom", () => {
@@ -42,10 +43,10 @@ describe("Ge'or camera zones", () => {
       160,
       80
     );
-    expect(zones).toHaveLength(2048);
+    expect(zones).toHaveLength(8192);
     expect(total).toBe(2);
-    expect(ids[0]).toBe(0);
-    expect(ids[1]).toBe(2046);
+    expect(ids[0]).toBe(129);
+    expect(ids[1]).toBe(8060);
     expect(visibleRanges(zones, { x: -46300, y: -23300, scale: 300 }, 200, 200)).toEqual([{ first: 1, count: 1 }]);
   });
 });
