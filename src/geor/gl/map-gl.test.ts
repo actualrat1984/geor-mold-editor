@@ -4,10 +4,11 @@ import { MapGLLayers } from "./map-gl";
 
 describe("GPU map layers", () => {
   it("leave exports with the SVG layers shown", () => {
-    document.body.innerHTML = `<svg id="map" class="geor-gl"><g id="biomes"><path d="M0 0"/></g></svg>`;
+    document.body.innerHTML = `<svg id="map" class="geor-gl"><g id="viewbox"><rect id="georHit"/><g id="biomes"><path d="M0 0"/></g></g></svg>`;
     const clone = document.getElementById("map")!.cloneNode(true) as Element;
     MapGLLayers.prepareExport(clone);
     expect(clone.classList.contains("geor-gl")).toBe(false);
+    expect(clone.querySelector("#georHit")).toBeNull(); // the pointer target is the live map's alone
     expect(document.getElementById("map")!.classList.contains("geor-gl")).toBe(true); // the live map keeps it
   });
 
