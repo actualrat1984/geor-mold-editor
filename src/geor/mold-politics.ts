@@ -9,6 +9,7 @@ import { noFinance, States } from "@/model/political/states-generator";
 import { Cultures } from "@/model/society/cultures-generator";
 import { Religions } from "@/model/society/religions-generator";
 import { Layers } from "@/renderers/layers";
+import type { HeraldicEmblem } from "@/types/emblems";
 import { type Mold, Molds } from "./mold";
 
 type Burg = (typeof pack.burgs)[number];
@@ -157,6 +158,9 @@ function createNations(mold: Mold): void {
     const center = findInnermost(group);
     const [x, y] = cells.p[center];
     const burgId = burgs.length;
+    const fill = /^#[0-9a-f]{6}$/i.test(nation.fill) ? nation.fill : "#9a9a7a";
+    // a plain field in the nation's colour: the emblem renderer needs a field tincture
+    const coa = (): HeraldicEmblem => ({ t1: fill, shield: "round" });
 
     const burg: Burg = {
       i: burgId,
@@ -172,7 +176,7 @@ function createNations(mold: Mold): void {
       population: 1,
       type: "Generic",
       group: "capital",
-      coa: { shield: "round" } as unknown as Burg["coa"],
+      coa: coa(),
       label: { hidden: true },
       tags: [PLACEHOLDER_TAG]
     };
@@ -183,7 +187,6 @@ function createNations(mold: Mold): void {
       cells.state[group[i]] = stateId;
     }
 
-    const fill = /^#[0-9a-f]{6}$/i.test(nation.fill) ? nation.fill : "#9a9a7a";
     const state: State = {
       i: stateId,
       name: nation.name,
@@ -200,7 +203,7 @@ function createNations(mold: Mold): void {
       military: [],
       diplomacy: [],
       alert: 1,
-      coa: { shield: "round" } as unknown as State["coa"],
+      coa: coa(),
       economy: noFinance(),
       tags: [GEOR_TAG + nation.key],
       lock: true
