@@ -25,6 +25,7 @@ import { StatusLine } from "@/ui/status-line";
 import { toast } from "@/ui/toasts";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl, getPointer } from "@/utils/node-utils";
+import { areaOutline } from "@/utils/path-utils";
 
 const dialogId = "diplomacyOverview" as const;
 const position = { my: "right top", at: "right-10 top+10", of: "svg" };
@@ -216,7 +217,8 @@ function stateHighlightOn(event: Event): void {
   if (!Layers.isOn("states")) return;
   const state = +(event.target as HTMLElement).dataset.id!;
   if (options.app.mode || !state) return;
-  const d = select(Layers.get("states").find()).select(`#state${state}`).attr("d");
+  const drawn = select(Layers.get("states").find()).select<Element>(`#state${state}`).node();
+  const d = areaOutline(drawn, cell => pack.cells.state[cell], state);
 
   const path = select(Layers.get("debug").find())
     .append("path")

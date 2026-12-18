@@ -22,6 +22,7 @@ import { wiki } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
+import { areaOutline } from "@/utils/path-utils";
 import { capitalize } from "@/utils/string-utils";
 import { openMilitaryUnitsEditor } from "./military-units-editor";
 
@@ -361,7 +362,8 @@ function stateHighlightOn(event: Event): void {
     .style("fill", "#ff0000");
 
   if (!Layers.isOn("states")) return;
-  const d = select(Layers.get("states").find()).select(`#state${state}`).attr("d");
+  const drawn = select(Layers.get("states").find()).select<Element>(`#state${state}`).node();
+  const d = areaOutline(drawn, cell => pack.cells.state[cell], state);
 
   const path = select(Layers.get("debug").find())
     .append("path")

@@ -716,3 +716,13 @@ export function getBoundingBox(points: Iterable<ArrayLike<number>>): {
   }
   return box;
 }
+
+/**
+ * The outline of a state, province or zone: the path drawn for it on the map, else traced from its cells. WebGL2
+ * draws the state fills without SVG paths, and a hidden layer draws none, so the drawn path may be missing.
+ */
+export function areaOutline(drawn: Element | null | undefined, typeOf: (cellId: number) => number, id: number): string {
+  const d = drawn?.getAttribute("d");
+  if (d) return d;
+  return getIsolines(pack, cellId => (typeOf(cellId) === id ? id : 0), { fill: true })[id]?.fill ?? "";
+}
