@@ -84,9 +84,13 @@ export function addDetail(box: [number, number, number, number], side: number): 
   toast(`Added ${added.toLocaleString()} cells in ${secs} s`, "success");
 }
 
+/** Boxes before this index came with the mold (the planet's pre-refined regions) and are not undone */
+const addedFrom = () => options.map.graph.refineFixed ?? 0;
+const canUndo = () => (options.map.graph.refine?.length ?? 0) > addedFrom();
+
 export function undoLastDetail(): void {
   const refine = options.map.graph.refine;
-  if (!refine?.length) return;
+  if (!refine || refine.length <= addedFrom()) return;
   const started = performance.now();
   const geor = options.map.geor;
   const old = geor ? { p: pack.cells.p, h: pack.cells.h, state: pack.cells.state } : null;
@@ -118,7 +122,7 @@ function askSize(box: [number, number, number, number]): void {
     if (!choices.has(side)) choices.set(side, estimateAdded(box, side));
   }
   const usable = [...choices].filter(([, added]) => added > 0);
-  if (!usable.length && !options.map.graph.refine?.length) {
+  if (!usable.length && !canUndo()) {
     toast("No land in the box, or it is already at the finest detail", "info");
     return;
   }
@@ -156,7 +160,7 @@ function askSize(box: [number, number, number, number]): void {
             }
           ]
         : []),
-      ...(options.map.graph.refine?.length
+      ...(canUndo()
         ? [
             {
               label: "Undo last detail",
