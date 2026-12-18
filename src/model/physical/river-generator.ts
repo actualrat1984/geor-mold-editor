@@ -6,6 +6,7 @@ import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
 import type { Meaning, Named } from "@/types/names";
+import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
 import { replaceWholeWord } from "@/utils/language-utils";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
@@ -459,7 +460,10 @@ class RiverModule {
       }
     };
 
-    cells.fl = new Uint16Array(cells.i.length); // water flux array
+    // Ge'or: a planet cell's rain is below 1, which Uint16 flux dropped, so its water never gathered into rivers.
+    // Finer land than 3 × 3 (only the planet's) gathers flux in floats; it is stored rounded as before
+    const fineLand = (options.map.graph.landSubdivision ?? 1) > 3;
+    cells.fl = fineLand ? new Float64Array(cells.i.length) : new Uint16Array(cells.i.length); // water flux array
     cells.r = new Uint16Array(cells.i.length); // rivers array
     cells.conf = new Uint16Array(cells.i.length); // confluences array: holds flux until calculateConfluenceFlux
     let riverNext = Math.max(0, ...locked.map(({ river }) => river.i)) + 1; // generated ids follow the locked ones
@@ -480,6 +484,7 @@ class RiverModule {
       cells.h = Uint8Array.from(h); // apply gradient
       downcutRivers(); // downcut river beds
     }
+    if (fineLand) cells.fl = Uint16Array.from(cells.fl, flux => Math.min(TYPED_ARRAY_MAX.UINT16, Math.round(flux)));
   }
 
   /** a generated river mostly along a locked course is dropped, one reaching it ends there as its tributary */
