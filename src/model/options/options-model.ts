@@ -342,6 +342,7 @@ class OptionsModel {
         b * height,
         side
       ]);
+      map.graph.refineFixed = map.graph.refine.length;
     }
     if (Molds.active) map.graph.detail = planDetail(Molds.active); // Ge'or: fine cells at source borders
     map.cultures.set = cultures.set;

@@ -3,9 +3,23 @@ import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
 import { mapSchema } from "@/model/options/options-schema";
-import { boxSideAt, estimateAdded, remapOrigin } from "./detail-tool";
+import { boxSideAt, estimateAdded, remapOrigin, undoLastDetail } from "./detail-tool";
 
 describe("Ge'or Add detail", () => {
+  it("never undoes the detail boxes a mold came with", () => {
+    const previous = globalThis.options;
+    try {
+      globalThis.options = Options.getDefaultOptions();
+      const box: [number, number, number, number, number] = [0, 0, 10, 10, 12];
+      options.map.graph.refine = [box];
+      options.map.graph.refineFixed = 1;
+      undoLastDetail();
+      expect(options.map.graph.refine).toEqual([box]);
+    } finally {
+      globalThis.options = previous;
+    }
+  });
+
   it("keeps the finest box a user can add when the map is saved and loaded", () => {
     const graph = { ...Options.getDefaultOptions().map.graph, refine: [[0, 0, 10, 10, 160]] };
     expect(mapSchema.shape.graph.safeParse(graph).success).toBe(true);

@@ -313,7 +313,8 @@ export const mapSchema = z.strictObject({
     landSubdivision: z.number().int().min(1).max(3).optional(),
     refine: z
       .array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number().int().min(2).max(160)]))
-      .optional()
+      .optional(),
+    refineFixed: z.number().int().min(0).optional() // Ge'or: the first boxes came with the mold; Undo keeps them
   }),
   geography,
   climate,

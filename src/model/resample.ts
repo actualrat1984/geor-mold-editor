@@ -74,6 +74,7 @@ class Resampler {
     graph.height = config.height ?? graph.height;
     graph.points = getPointsNumber(options.generation.graph.density);
     delete graph.refine; // Ge'or: detail boxes belong to the old frame
+    delete graph.refineFixed;
     grid = Grid.generate(options.map.seed);
     pack = {} as PackedGraph;
 
