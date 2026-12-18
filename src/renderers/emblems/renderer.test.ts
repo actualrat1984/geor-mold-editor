@@ -112,6 +112,14 @@ describe("EmblemRenderer Armoria features", () => {
     expect(clipped(svg).querySelector('g[fill="#aa0000"] use')).not.toBeNull();
   });
 
+  it("draws a mold's plain emblem, and one saved without a field as argent", async () => {
+    expect(clipped(await render({ t1: "#9a9a7a", shield: "round" })).querySelector("rect")!.getAttribute("fill")).toBe(
+      "#9a9a7a"
+    );
+    const svg = await render({ shield: "round" } as HeraldicEmblem); // molds before the fix saved only a shield
+    expect(clipped(svg).querySelector("rect")!.getAttribute("fill")).toMatch(/^#/);
+  });
+
   it("scopes patterns to the emblem and strews semy charges from its own definitions", async () => {
     const svg = await render({ t1: "semy_of_mullet-or-azure-small", shield: "heater" });
     const pattern = svg.querySelector("pattern")!;

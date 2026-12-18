@@ -146,6 +146,7 @@ class EmblemRendererModule {
 
   private async draw(id: string, coa: HeraldicEmblem, version: number) {
     const { ordinaries = [], charges = [], inscriptions = [] } = coa;
+    const t1 = coa.t1 || "argent"; // a placeholder emblem may lack its field
     const shield = coa.shield && shieldShapes[coa.shield] ? coa.shield : "heater";
     const { path: shieldPath, box = DEFAULT_SHIELD_BOX, size: sizeModifier = 1, segments } = shieldShapes[shield];
     const positions = shieldShapes[shield].positions ?? shieldShapes.spanish.positions!;
@@ -250,7 +251,7 @@ class EmblemRendererModule {
         .join("");
 
     const diaper = coa.diaper && diapers[coa.diaper] ? coa.diaper : null;
-    const plainField = !coa.t1.includes("-");
+    const plainField = !t1.includes("-");
     const plainDivision = !division?.t.includes("-");
     const diaperType = !diaper
       ? null
@@ -270,7 +271,7 @@ class EmblemRendererModule {
       drawCharges(c => c.outside === "below" || c.outside === "around") +
       drawCharges(c => c.outside === "below" && !!c.layered, true);
 
-    const field = `<rect x="0" y="0" width="200" height="200" fill="${clr(coa.t1)}"/>`;
+    const field = `<rect x="0" y="0" width="200" height="200" fill="${clr(t1)}"/>`;
 
     let divided = "";
     if (division) {
@@ -280,10 +281,10 @@ class EmblemRendererModule {
       divided += partOrdinaries(ordinariesAbove, "field", division.t);
 
       divided += `<g clip-path="url(#division_${id})"><rect x="0" y="0" width="200" height="200" fill="${clr(division.t)}"/>`;
-      divided += partOrdinaries(ordinariesRegular, "division", coa.t1);
+      divided += partOrdinaries(ordinariesRegular, "division", t1);
       divided += diaperRect("division");
-      divided += partCharges("division", coa.t1, false) + partCharges("division", coa.t1, true);
-      divided += partOrdinaries(ordinariesAbove, "division", coa.t1);
+      divided += partCharges("division", t1, false) + partCharges("division", t1, true);
+      divided += partOrdinaries(ordinariesAbove, "division", t1);
       divided += "</g>";
     }
 
