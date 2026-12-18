@@ -3,6 +3,10 @@
 import { toast } from "@/ui/toasts";
 import type { Mold } from "./mold";
 
+/** The region a mold or a map made from one covers, to find its saves: plane and frame */
+export const georRegion = (world?: { frame: number[]; plane?: string } | null): string | undefined =>
+  world?.frame ? `${world.plane ?? ""}:${world.frame.map(n => Math.round(n * 1000) / 1000).join(",")}` : undefined;
+
 /** Reopening a region should keep the same terrain and cell centres */
 export const moldSeed = (mold: Mold): string | undefined =>
   mold.world ? `geor-${mold.world.frame.join("-")}` : undefined;
