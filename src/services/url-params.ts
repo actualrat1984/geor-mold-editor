@@ -66,10 +66,10 @@ export async function checkLoadParameters(): Promise<void> {
 }
 
 /** The start-up path: style, world, layers, then wherever the URL says to look */
-export async function generateMapOnLoad(config?: GenerationConfig): Promise<void> {
+export async function generateMapOnLoad(config?: GenerationConfig, layersPreset = true): Promise<void> {
   await StylePresetsService.applyOnLoad(); // the previously selected default or custom style
   const generated = await App.generate(config);
-  App.applyLayersPreset();
+  if (layersPreset) App.applyLayersPreset(); // a mold sets its own layers as it is generated
   await Layers.loadIcons();
   Layers.drawAll();
   if (generated) registerMap();

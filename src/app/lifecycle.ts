@@ -6,6 +6,8 @@ import { setSeed } from "@/app/seed";
 import { initShell, warnIfServerless } from "@/app/shell";
 import { Controllers } from "@/controllers";
 import { getPointsNumber } from "@/data/graph-density";
+import { awaitAtlasMold, moldSeed } from "@/geor/atlas-handoff";
+import { Molds } from "@/geor/mold";
 import { listenToAtlas } from "@/geor/mold-dialog";
 import { GenerationPipeline } from "@/model/generation-pipeline";
 import { Icons } from "@/model/icons";
@@ -22,7 +24,7 @@ import { initiateAutosave } from "@/services/autosave";
 import { declareDefaultFonts } from "@/services/fonts";
 import { adoptLegacyIconSlots } from "@/services/io/styles-legacy";
 import { registerServiceWorker } from "@/services/platform";
-import { checkLoadParameters } from "@/services/url-params";
+import { checkLoadParameters, generateMapOnLoad } from "@/services/url-params";
 import { cleanupData, VERSION } from "@/services/versioning";
 import type { GridGraph } from "@/types/grid-graph";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -56,7 +58,12 @@ export async function boot(): Promise<void> {
 
   if (!warnIfServerless()) {
     try {
-      await checkLoadParameters();
+      // Ge'or: opened by the atlas, build its mold first, not a random map the mold then replaces
+      const mold = await awaitAtlasMold();
+      if (mold) {
+        Molds.set(mold);
+        await generateMapOnLoad({ ...Molds.mapSize(mold), seed: moldSeed(mold) }, false);
+      } else await checkLoadParameters();
     } finally {
       hideLoading(); // the splash covers the app until the map is drawn
     }
