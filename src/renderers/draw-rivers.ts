@@ -126,7 +126,7 @@ function buildShape(river: River): RiverShape | null {
   }
 
   // the polygon is the course inflated by its width, which peaks at the mouth
-  const halfWidth = Rivers.getOffset({
+  const halfWidth = Rivers.getDrawOffset({
     flux: maxFlux,
     pointIndex: meanderedPoints.length - 1,
     widthFactor,

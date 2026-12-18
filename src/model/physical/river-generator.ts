@@ -649,8 +649,23 @@ class RiverModule {
   /** meandered course with the index of each cell's anchor among the points */
   getCourse(riverCells: number[], riverPoints: Point[] | null = null) {
     const { h, p } = pack.cells;
+    const detail = options.map.graph.detail;
+    // Stop generated rivers on the shared shoreline, instead of at the centre of a sea polygon.
+    let anchors = riverPoints ?? undefined;
+    const mouth = riverCells.at(-2);
+    const end = riverCells.at(-1);
+    if (detail && !anchors && mouth !== undefined && end !== undefined && end >= 0 && h[mouth] >= 20 && h[end] < 20) {
+      const edge = pack.cells.v[mouth].filter(v => pack.cells.v[end].includes(v));
+      if (edge.length === 2) {
+        const [a, b] = edge.map(v => pack.vertices.p[v]);
+        anchors = this.getRiverPoints(riverCells);
+        anchors[anchors.length - 1] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      }
+    }
+    // Short courses in dense molds already have bends. Unit-sized artificial loops cross entire peninsulas.
     return meander(riverCells, p, {
-      anchors: riverPoints ?? undefined,
+      cellCount: detail ? Math.max(6, riverCells.length) : riverCells.length,
+      anchors,
       meandering: 0.5,
       startStep: h[riverCells[0]] < 20 ? 1 : 10,
       isWaterCell: riverCells.map(c => c !== -1 && h[c] < 20),
@@ -728,6 +743,17 @@ class RiverModule {
     return widthFactor * (lengthWidth + fluxWidth) + startingWidth;
   }
 
+  /** Atlas channels scale with discharge and source resolution, independent of the number of samples. */
+  getDrawOffset(args: Parameters<RiverModule["getOffset"]>[0]): number {
+    const { width, height, detail } = options.map.graph;
+    if (!detail) return this.getOffset(args);
+    const { flux, pointIndex, widthFactor, startingWidth } = args;
+    const pixel = Math.min(width / detail.width, height / detail.height);
+    const limit = Math.min(0.22, pixel * 0.12);
+    const supply = pointIndex ? widthFactor * (0.025 + Math.sqrt(flux) / 120) : 0;
+    return limit * Math.tanh((startingWidth + supply) / 0.4);
+  }
+
   /** where the drawn river passes a cell: course point, flow direction and half-width */
   getCrossing(river: River, cell: number): { point: Point; flow: Point; halfWidth: number } | null {
     const anchor = river.cells?.indexOf(cell) ?? -1;
@@ -743,7 +769,7 @@ class RiverModule {
     const { fl } = pack.cells;
     const flux = Math.max(...river.cells.slice(0, anchor + 1).map(c => (c === -1 ? 0 : fl[c] || 0)));
     const { widthFactor, sourceWidth: startingWidth } = river;
-    const halfWidth = this.getOffset({ flux, pointIndex, widthFactor, startingWidth });
+    const halfWidth = this.getDrawOffset({ flux, pointIndex, widthFactor, startingWidth });
     return { point: points[pointIndex] as Point, flow: [x1 - x0, y1 - y0], halfWidth };
   }
 
@@ -764,7 +790,7 @@ class RiverModule {
       const [x2, y2] = points[pointIndex + 1] || points[pointIndex];
       if (pointFlux > flux) flux = pointFlux;
 
-      const offset = this.getOffset({
+      const offset = this.getDrawOffset({
         flux,
         pointIndex,
         widthFactor,
@@ -782,7 +808,7 @@ class RiverModule {
     let left = this.lineGen(riverPointsLeft) || "";
     left = left.substring(left.indexOf("C"));
 
-    return round(right + left, 1);
+    return options.map.graph.detail ? right + left : round(right + left, 1);
   }
 
   specify() {

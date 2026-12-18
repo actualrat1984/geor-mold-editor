@@ -250,7 +250,7 @@ function buildCoastTexture(bakeW: number, bakeH: number) {
       let flux = meandered[0][2];
       for (let pointIndex = 1; pointIndex < meandered.length; pointIndex++) {
         if (meandered[pointIndex][2] > flux) flux = meandered[pointIndex][2];
-        const offset = Rivers.getOffset({
+        const offset = Rivers.getDrawOffset({
           flux,
           pointIndex,
           widthFactor: river.widthFactor,
@@ -970,7 +970,7 @@ function enforceDownhillCourses(bakeResult: ErosionBakeResult) {
     for (let k = 0; k < course.length; k++) {
       const [x, y, pointFlux] = course[k];
       if (pointFlux > flux) flux = pointFlux;
-      const offset = Rivers.getOffset({ flux, pointIndex: k, widthFactor: river.widthFactor, startingWidth });
+      const offset = Rivers.getDrawOffset({ flux, pointIndex: k, widthFactor: river.widthFactor, startingWidth });
 
       // densify segments to ~0.75-texel steps so no texel span is skipped
       const segmentTexels = Math.hypot((x - prevX) * scaleX, (y - prevY) * scaleY);

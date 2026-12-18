@@ -14,22 +14,32 @@ describe("Ge'or mold record in a .map file", () => {
       origin: [0, 3, 3, 0, 7],
       applied: ["s-mold-grimmel-republic-abc-c7"]
     };
-    const detail = { width: 4, height: 2, pixels: [-1, 2, 6], subpixels: [1] };
+    const detail = { width: 4, height: 2, pixels: [-1, 2, 6], subpixels: [1], version: 3, landRuns: [1, 2, 5, 6] };
     const map = Options.getDefaultOptions().map;
     Options.applyLoaded(JSON.parse(JSON.stringify({ ...map, graph: { ...map.graph, detail }, geor })));
+    expect(options.map.graph.detail).toEqual(detail);
+    Options.persist();
+    const stored = JSON.parse(localStorage.getItem("fmg-options")!);
+    expect(stored.map.graph.detail).toBeUndefined();
+    expect(stored.map.geor).toBeUndefined();
     expect(options.map.graph.detail).toEqual(detail);
     expect(options.map.geor).toEqual(geor);
   });
 
-  it("upgrades old default/capped zoom limits (20, 50, 60, 200, 400) once to 2000 and preserves user-picked limits afterwards", () => {
+  it("upgrades old default/capped zoom limits (20, 50, 60, 200, 400, 2000) once to 5000 and preserves user-picked limits afterwards", () => {
     localStorage.clear();
-    for (const oldMax of [20, 50, 60, 200, 400]) {
-      localStorage.removeItem("geor-zoom-upgraded-2000");
+    for (const oldMax of [20, 50, 60, 200, 400, 2000]) {
+      localStorage.removeItem("geor-zoom-upgraded-5000");
       localStorage.setItem("fmg-options", JSON.stringify({ app: { zoomExtent: { min: 1, max: oldMax } } }));
       Options.restore();
-      expect(options.app.zoomExtent.max).toBe(2000);
+      expect(options.app.zoomExtent.max).toBe(5000);
     }
 
+    Options.restore();
+    expect(options.app.zoomExtent.max).toBe(5000);
+
+    localStorage.removeItem("geor-zoom-upgraded-5000");
+    localStorage.setItem("geor-zoom-upgraded-2000", "1");
     localStorage.setItem("fmg-options", JSON.stringify({ app: { zoomExtent: { min: 1, max: 60 } } }));
     Options.restore();
     expect(options.app.zoomExtent.max).toBe(60);

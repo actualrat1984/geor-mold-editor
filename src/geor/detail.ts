@@ -30,10 +30,11 @@ export interface Detail {
   pixels: number[];
   subpixels?: number[];
   shore?: number[]; // open-sea pixels beside kept land, used where the grid has sea too
-  version?: number; // 2: small islands kept whole with a water ring, jittered points; absent in maps saved before
+  version?: number;
+  landRuns?: number[]; // v3: pairs of [start, end) in the source mask
 }
 
-export const DETAIL_VERSION = 2;
+export const DETAIL_VERSION = 3;
 const SMALL_ISLAND = 1024; // pixels: about two grid cells on the planet mold
 
 // Signed, one-based raster positions let .map rebuild the same mesh without the atlas or its artwork.
@@ -41,31 +42,30 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
   if (!owners || !nations?.length) return;
   const areas = new Uint32Array(nations.length + 1);
   for (let i = 0; i < owners.length; i++) areas[owners[i]]++;
+  const landRuns: number[] = [];
   const pixels: number[] = [];
   const subpixels: number[] = [];
   for (let i = 0; i < owners.length; i++) {
+    if (land[i] !== (land[i - 1] ?? 0)) landRuns.push(i);
+    if (!land[i]) continue;
     const owner = owners[i];
-    const tiny = owner && areas[owner] <= 512;
-    if (!tiny) {
-      const l = i % width ? owners[i - 1] : owner;
-      const r = (i + 1) % width ? owners[i + 1] : owner;
-      const t = i >= width ? owners[i - width] : owner;
-      const b = i + width < owners.length ? owners[i + width] : owner;
-      if (l === owner && r === owner && t === owner && b === owner) continue;
-      // Sample both banks of every political border. Thin only long open coasts.
-      const border = owner && ((l && l !== owner) || (r && r !== owner) || (t && t !== owner) || (b && b !== owner));
-      if (
-        !border &&
-        (i + Math.floor(i / width)) % 2 &&
-        !((l && areas[l] <= 512) || (r && areas[r] <= 512) || (t && areas[t] <= 512) || (b && areas[b] <= 512))
-      )
-        continue;
-    }
+    const x = i % width;
+    const y = (i - x) / width;
+    const left = x ? i - 1 : i;
+    const right = x + 1 < width ? i + 1 : i;
+    const top = y ? i - width : i;
+    const bottom = y + 1 < height ? i + width : i;
+    const coast = !land[left] || !land[right] || !land[top] || !land[bottom];
+    const border =
+      owners[left] !== owner || owners[right] !== owner || owners[top] !== owner || owners[bottom] !== owner;
+    // Sparse samples suffice along the coarser, unclaimed artwork. Keep every political edge.
+    if (!border && !(owner && areas[owner] <= 512) && !(coast && (owner || (x + y) % 7 === 0))) continue;
     if (owner && areas[owner] <= 32) subpixels.push(i);
-    pixels.push(land[i] ? i + 1 : -i - 1);
+    pixels.push(i + 1);
   }
+  if (landRuns.length % 2) landRuns.push(land.length);
   // A small island the grid is too coarse to hold: kept whole and ringed with water, else its few kept pixels
-  // have no sea points near and their cells run out hundreds of km. Large land keeps its rivers and grid coast.
+  // have no sea points nearby and their cells run out hundreds of km.
   const n = owners.length;
   const kept = new Uint8Array(n);
   for (const pixel of pixels) kept[Math.abs(pixel) - 1] = 1;
@@ -107,38 +107,9 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
         kept[i] = 1;
         pixels.push(i + 1);
       }
-      const x = i % width;
-      const y = (i - x) / width;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-          const j = ny * width + nx;
-          if (kept[j] || land[j]) continue;
-          kept[j] = 1;
-          pixels.push(-j - 1);
-        }
     }
   }
-  // Kept land on any coast gets open sea beside it too; narrow water (rivers up to 3 px) is left to the land.
-  // Only a candidate: refineLand uses it where the grid has sea as well, so no land or river is cut
-  const openSea = (j: number) => {
-    const x = j % width;
-    const y = (j - x) / width;
-    let water = 0;
-    let all = 0;
-    for (let dy = -3; dy <= 3; dy++)
-      for (let dx = -3; dx <= 3; dx++) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        all++;
-        if (!land[ny * width + nx]) water++;
-      }
-    return water * 2 >= all;
-  };
-  const shore: number[] = [];
+  // Pair coastal samples with sea even where the coarse climate grid straddles the shore.
   const landCount = pixels.length;
   for (let k = 0; k < landCount; k++) {
     if (pixels[k] < 0) continue;
@@ -151,12 +122,12 @@ export function planDetail({ width, height, land, owners, nations }: Mold): Deta
         const ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const j = ny * width + nx;
-        if (kept[j] || land[j] || !openSea(j)) continue;
+        if (kept[j] || land[j]) continue;
         kept[j] = 1;
-        shore.push(j);
+        pixels.push(-j - 1);
       }
   }
-  return { width, height, pixels, subpixels, shore, version: DETAIL_VERSION };
+  return { width, height, pixels, subpixels, landRuns, version: DETAIL_VERSION };
 }
 
 // Replace coincident simulation points, keeping the surrounding terrain and the original grid for climate.
@@ -167,7 +138,8 @@ export function refineLand(
 ): void {
   const { width, height, pixels } = detail;
   // pixel centres on an exact lattice give collinear rows whose cells run off as long needles; saved v1 maps keep them
-  const spread = (detail.version ?? 1) >= 2 ? 0.3 : 0;
+  const version = detail.version ?? 1;
+  const spread = version >= 3 ? 0.68 : version >= 2 ? 0.3 : 0;
   const jitter = (n: number) => {
     const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
     return v - Math.floor(v) - 0.5;
@@ -198,25 +170,62 @@ export function refineLand(
     covered[j] = 1;
     used.push(-j - 1);
   }
+  // Reuse the coverage byte for the source mask instead of allocating another planet-sized raster.
+  const runs = version >= 3 ? detail.landRuns : undefined;
+  if (runs) {
+    for (let k = 0; k < runs.length; k += 2) {
+      const end = Math.min(runs[k + 1], covered.length);
+      for (let i = runs[k]; i < end; i++) covered[i] |= 4;
+    }
+  }
   let at = 0;
   for (let i = 0; i < cells.p.length; i++) {
     const [x, y] = cells.p[i];
-    if (covered[Math.floor(y / sy) * width + Math.floor(x / sx)]) continue;
+    const flags = covered[Math.floor(y / sy) * width + Math.floor(x / sx)];
+    if (flags & 3) continue;
     cells.p[at] = cells.p[i];
     cells.g[at] = cells.g[i];
-    cells.h[at++] = cells.h[i];
+    const h = cells.h[i];
+    cells.h[at++] = runs ? (flags & 4 ? Math.max(20, h) : Math.min(19, h)) : h;
   }
   cells.p.length = cells.g.length = cells.h.length = at;
+  if (runs) {
+    // The grid discards deep ocean. Keep a rim of real sites closer than the outside clipping sites.
+    const { width: w, height: h } = options.map.graph;
+    const edge = (x: number, y: number) => {
+      const flags = covered[Math.floor(y / sy) * width + Math.floor(x / sx)];
+      if (flags & 3) return;
+      const parent = Grid.findCell(x, y);
+      cells.p.push([x, y]);
+      cells.g.push(parent);
+      const h = grid.cells.h[parent];
+      cells.h.push(flags & 4 ? Math.max(20, h) : Math.min(19, h));
+    };
+    const step = grid.spacing / 2;
+    const inset = Math.min(step / 10, sx / 4, sy / 4);
+    for (let x = step / 2; x < w; x += step) {
+      edge(x, inset);
+      edge(x, h - inset);
+    }
+    for (let y = step / 2; y < h; y += step) {
+      edge(inset, y);
+      edge(w - inset, y);
+    }
+  }
   for (const pixel of used) {
     const i = Math.abs(pixel) - 1;
     const [x, y] = centre(i);
     const parent = Grid.findCell(x, y);
     const height = pixel > 0 ? Math.max(20, grid.cells.h[parent]) : Math.min(19, grid.cells.h[parent]);
-    const radius = covered[i] === 2 ? 1 : 0;
+    const radius = (covered[i] & 3) === 2 ? 1 : 0;
+    // A single row of shore sites needs less displacement than a two-sided inland frontier.
+    const coastal =
+      runs && (pixel < 0 || !(covered[i - 1] & covered[i + 1] & covered[i - width] & covered[i + width] & 4));
+    const jitterWidth = coastal ? 0.35 : spread;
     for (let dx = -radius; dx <= radius; dx++)
       for (let dy = -radius; dy <= radius; dy++) {
         const seed = i * 9 + (dx + 1) * 3 + dy + 1;
-        const k = radius ? spread / 3 : spread;
+        const k = radius ? jitterWidth / 3 : jitterWidth;
         cells.p.push([
           x + (dx * sx) / 3 + jitter(seed + 0.17) * k * sx,
           y + (dy * sy) / 3 + jitter(seed + 0.53) * k * sy

@@ -11,7 +11,7 @@ const bordersRenderer = (layer: Layer) => {
   const provincePath: string[] = [];
   const checkedState = new Set<number>();
   const checkedProv = new Set<number>();
-  const edgeKey = (a: number, b: number, cell: number) => (a * 4096 + b) * 1048576 + cell;
+  const edgeKey = (a: number, b: number, cell: number) => (a * 4096 + b) * 4194304 + cell;
 
   const isLand = (cellId: number) => cells.h[cellId] >= 20;
 

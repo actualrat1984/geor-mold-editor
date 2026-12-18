@@ -636,7 +636,7 @@ export function generateRiverFlowTexture(): THREE.Texture {
         const length = Math.hypot(x1 - x0, y1 - y0);
         if (length < 0.01) continue;
         if (meandered[pointIndex][2] > flux) flux = meandered[pointIndex][2];
-        const offset = Rivers.getOffset({
+        const offset = Rivers.getDrawOffset({
           flux,
           pointIndex,
           widthFactor: river.widthFactor,
