@@ -5,6 +5,7 @@ import {
   type Era,
   WILDLANDS_DEVELOPMENT
 } from "@/data/development";
+import { cellNeighbors, listOf } from "@/model/graph/mesh";
 import type { Culture } from "./cultures-generator";
 
 const SMOOTHING = 2; // passes averaging each land cell with its neighbors, before the noise
@@ -124,7 +125,7 @@ class DevelopmentGenerator {
   private getBestAround(cell: number): number {
     const { development, c, h } = pack.cells;
     let level = 0;
-    for (const neighbor of c[cell]) if (h[neighbor] >= 20) level = Math.max(level, development[neighbor]);
+    for (const neighbor of listOf(c, cell)) if (h[neighbor] >= 20) level = Math.max(level, development[neighbor]);
     return level;
   }
 
@@ -137,7 +138,7 @@ class DevelopmentGenerator {
         if (cells.h[cell] < 20) continue;
         let sum = current[cell];
         let count = 1;
-        for (const neighbor of cells.c[cell]) {
+        for (const neighbor of cellNeighbors(cells, cell)) {
           if (cells.h[neighbor] < 20) continue;
           sum += current[neighbor];
           count++;
@@ -157,18 +158,17 @@ class DevelopmentGenerator {
 
   /** Value noise in two octaves, the same for the same seed */
   private getNoise(): (cell: number) => number {
-    const points = pack.cells.p;
+    const { xy } = pack.cells;
     let minX = Infinity;
     let minY = Infinity;
     let size = 0;
     let maxX = -Infinity;
     let maxY = -Infinity;
-    for (let i = 0; i < points.length; i++) {
-      const point = points[i];
-      if (point[0] < minX) minX = point[0];
-      if (point[0] > maxX) maxX = point[0];
-      if (point[1] < minY) minY = point[1];
-      if (point[1] > maxY) maxY = point[1];
+    for (let i = 0; i < xy.length; i += 2) {
+      if (xy[i] < minX) minX = xy[i];
+      if (xy[i] > maxX) maxX = xy[i];
+      if (xy[i + 1] < minY) minY = xy[i + 1];
+      if (xy[i + 1] > maxY) maxY = xy[i + 1];
     }
     size = Math.max(maxX - minX, maxY - minY);
     const seed = hashString(String(options.map.seed));
@@ -188,8 +188,8 @@ class DevelopmentGenerator {
       return top + (bottom - top) * fy;
     };
     return cell => {
-      const x = ((points[cell][0] - minX) / (size || 1)) * WAVES;
-      const y = ((points[cell][1] - minY) / (size || 1)) * WAVES;
+      const x = ((xy[2 * cell] - minX) / (size || 1)) * WAVES;
+      const y = ((xy[2 * cell + 1] - minY) / (size || 1)) * WAVES;
       return NOISE * (0.67 * valueNoise(x, y) + 0.33 * valueNoise(x * 2 + 17, y * 2 + 17));
     };
   }

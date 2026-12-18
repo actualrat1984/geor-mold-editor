@@ -3,6 +3,7 @@ import { Corruption } from "@/model/economy/corruption";
 import { DEAL_KINDS } from "@/model/economy/deals";
 import { Goods } from "@/model/economy/goods-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Stability, type StabilityPart } from "@/model/political/stability";
 import { Names } from "@/model/society/names/names-generator";
 import { Population } from "@/model/society/population-generator";
@@ -165,7 +166,7 @@ class ZonesModule {
     const borderCells = cells.i.filter(cellId => {
       if (usedCells[cellId]) return false;
       if (cells.state[cellId] !== defender) return false;
-      return cells.c[cellId].some(c => cells.state[c] === attacker);
+      return cellNeighbors(cells, cellId).some(c => cells.state[c] === attacker);
     });
 
     // invaders strike where the land is richest
@@ -184,7 +185,7 @@ class ZonesModule {
       invasionCells.push(cellId);
       if (invasionCells.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId]) return;
         if (cells.state[neibCellId] !== defender) return;
         usedCells[neibCellId] = 1;
@@ -246,7 +247,7 @@ class ZonesModule {
     const risen = unstable?.province;
     const inside = (cellId: number) =>
       cells.state[cellId] === state.i && (!risen || Corruption.ofCell(cellId) === risen);
-    const atBorder = (cellId: number) => cells.c[cellId].some(c => cells.state[c] === neibStateId);
+    const atBorder = (cellId: number) => cellNeighbors(cells, cellId).some(c => cells.state[c] === neibStateId);
 
     const cellsArray: number[] = [];
     const queue: number[] = [];
@@ -264,7 +265,7 @@ class ZonesModule {
       cellsArray.push(cellId);
       if (cellsArray.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId]) return;
         if (!inside(neibCellId)) return;
         usedCells[neibCellId] = 1;
@@ -330,7 +331,7 @@ class ZonesModule {
         cells.h[i] >= 20 &&
         cells.pop[i] &&
         cells.religion[i] !== religion.i &&
-        cells.c[i].some(c => cells.religion[c] === religion.i)
+        cellNeighbors(cells, i).some(c => cells.religion[c] === religion.i)
     );
     const startCell = ra(targetBorderCells);
     if (startCell === undefined) return;
@@ -345,7 +346,7 @@ class ZonesModule {
       proselytismCells.push(cellId);
       if (proselytismCells.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId]) return;
         if (cells.religion[neibCellId] !== targetReligionId) return;
         if (cells.h[neibCellId] < 20 || !cells.pop[neibCellId]) return;
@@ -414,7 +415,7 @@ class ZonesModule {
       if (cells.burg[next.e] || cells.pop[next.e]) cellsArray.push(next.e);
       usedCells[next.e] = 1;
 
-      cells.c[next.e].forEach(nextCellId => {
+      cellNeighbors(cells, next.e).forEach(nextCellId => {
         const c = Routes.getRoute(next.e, nextCellId) ? 5 : 100;
         const p = next.p + c;
         if (p > maxCells) return;
@@ -506,7 +507,7 @@ class ZonesModule {
     while (queue.length && famineCells.length < maxCells) {
       const cellId = queue.shift()!;
       famineCells.push(cellId);
-      for (const neibCellId of cells.c[cellId]) {
+      for (const neibCellId of cellNeighbors(cells, cellId)) {
         if (!isPoor(neibCellId, FAMINE_SPREAD)) continue;
         usedCells[neibCellId] = 1;
         queue.push(neibCellId);
@@ -619,7 +620,7 @@ class ZonesModule {
       if (cells.burg[next.e] || cells.pop[next.e]) cellsArray.push(next.e);
       usedCells[next.e] = 1;
 
-      cells.c[next.e].forEach(e => {
+      cellNeighbors(cells, next.e).forEach(e => {
         const c = rand(1, 10);
         const p = next.p + c;
         if (p > maxCells) return;
@@ -677,7 +678,7 @@ class ZonesModule {
       cellsArray.push(cellId);
       if (cellsArray.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId] || cells.h[neibCellId] < 20) return;
         usedCells[neibCellId] = 1;
         queue.push(neibCellId);
@@ -712,7 +713,7 @@ class ZonesModule {
       cellsArray.push(cellId);
       if (cellsArray.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId] || cells.h[neibCellId] < 65) return;
         usedCells[neibCellId] = 1;
         queue.push(neibCellId);
@@ -748,7 +749,7 @@ class ZonesModule {
       if (cells.h[cellId] >= 20) cellsArray.push(cellId);
       if (cellsArray.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId] || cells.r[neibCellId]) return;
         usedCells[neibCellId] = 1;
         queue.push(neibCellId);
@@ -793,7 +794,7 @@ class ZonesModule {
       cellsArray.push(cellId);
       if (!isBigRiver(cellId)) continue; // a flooded bank spreads no further
 
-      for (const neibCellId of cells.c[cellId]) {
+      for (const neibCellId of cellNeighbors(cells, cellId)) {
         if (usedCells[neibCellId] || cells.h[neibCellId] < 20 || cells.h[neibCellId] >= 50) continue;
         if (!isBigRiver(neibCellId) && cells.h[neibCellId] > cells.h[cellId] + FLOOD_BANK) continue;
         usedCells[neibCellId] = 1;
@@ -834,7 +835,7 @@ class ZonesModule {
       if (cells.t[cellId] === 1) cellsArray.push(cellId);
       if (cellsArray.length >= maxCells) break;
 
-      cells.c[cellId].forEach(neibCellId => {
+      cellNeighbors(cells, cellId).forEach(neibCellId => {
         if (usedCells[neibCellId]) return;
         if (cells.t[neibCellId] > 2) return;
         if (pack.features[cells.f[neibCellId]].type === "lake") return;

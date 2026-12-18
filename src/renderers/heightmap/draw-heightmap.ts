@@ -24,6 +24,7 @@ import {
 } from "d3";
 import type { GridRaster } from "@/model/graph/grid-generator";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors, cellVertices, vertexCells, vertexNeighbors, vertexPoint } from "@/model/graph/mesh";
 import type { Vertices } from "@/model/graph/voronoi";
 import { getHeightUnitRatio, heightToMeters, metersToHeight } from "@/model/units";
 import { HeightmapColorSchemes } from "@/renderers/heightmap/heightmap-color-schemes";
@@ -123,13 +124,15 @@ export const drawHeightmap = (layer: Layer): void => {
       if (h < currentLayer) continue;
       if (currentLayer >= 20) break;
       if (used[i]) continue; // already marked
-      const onborder = cells.c[i].some((n: number) => cells.h[n] < h);
+      const onborder = cellNeighbors(cells, i).some((n: number) => cells.h[n] < h);
       if (!onborder) continue;
-      const vertex = cells.v[i].find((v: number) => vertices.c[v].some((i: number) => cells.h[i] < h));
+      const vertex = cellVertices(cells, i).find((v: number) =>
+        vertexCells(vertices, v).some((i: number) => cells.h[i] < h)
+      );
       if (vertex === undefined) continue;
       const chain = connectVertices(cells, vertices, vertex, h, used);
       if (chain.length < 3) continue;
-      const points = simplifyLine(chain, relax).map((v: number) => vertices.p[v]);
+      const points = simplifyLine(chain, relax).map((v: number) => vertexPoint(vertices, v));
       if (!paths[h]) paths[h] = "";
       paths[h] += round(lineGen(points) || "");
     }
@@ -148,15 +151,17 @@ export const drawHeightmap = (layer: Layer): void => {
       if (h < currentLayer) continue;
       if (currentLayer > 100) break; // no layers possible with height > 100
       if (used[i]) continue; // already marked
-      const onborder = cells.c[i].some((n: number) => cells.h[n] < h);
+      const onborder = cellNeighbors(cells, i).some((n: number) => cells.h[n] < h);
       if (!onborder) continue;
 
-      const startVertex = cells.v[i].find((v: number) => vertices.c[v].some((i: number) => cells.h[i] < h));
+      const startVertex = cellVertices(cells, i).find((v: number) =>
+        vertexCells(vertices, v).some((i: number) => cells.h[i] < h)
+      );
       if (startVertex === undefined) continue;
       const chain = connectVertices(cells, vertices, startVertex, h, used);
       if (chain.length < 3) continue;
 
-      const points = simplifyLine(chain, relax).map((v: number) => vertices.p[v]);
+      const points = simplifyLine(chain, relax).map((v: number) => vertexPoint(vertices, v));
       if (!paths[h]) paths[h] = "";
       paths[h] += round(lineGen(points) || "");
     }
@@ -277,14 +282,14 @@ export const drawHeightmap = (layer: Layer): void => {
     for (let i = 0, current = start; i === 0 || (current !== start && i < MAX_ITERATIONS); i++) {
       const prev = chain[chain.length - 1]; // previous vertex in chain
       chain.push(current); // add current vertex to sequence
-      const c = vertices.c[current]; // cells adjacent to vertex
+      const c = vertexCells(vertices, current); // cells adjacent to vertex
       c.filter((c: number) => cells.h[c] === h).forEach((c: number) => {
         used[c] = 1;
       });
       const c0 = c[0] >= n || cells.h[c[0]] < h;
       const c1 = c[1] >= n || cells.h[c[1]] < h;
       const c2 = c[2] >= n || cells.h[c[2]] < h;
-      const v = vertices.v[current]; // neighboring vertices
+      const v = vertexNeighbors(vertices, current); // neighboring vertices
       if (v[0] !== prev && c0 !== c1) current = v[0];
       else if (v[1] !== prev && c1 !== c2) current = v[1];
       else if (v[2] !== prev && c0 !== c2) current = v[2];

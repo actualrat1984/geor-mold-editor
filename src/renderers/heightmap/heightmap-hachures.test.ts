@@ -1,5 +1,6 @@
 import Delaunator from "delaunator";
 import { describe, expect, test } from "vitest";
+import { toLists } from "@/model/graph/mesh";
 import type { Point } from "@/types/global";
 import { getHachures, getSlopeGradients } from "./heightmap-hachures";
 
@@ -10,20 +11,22 @@ const points: Point[] = Array.from({ length: SIZE * SIZE }, (_, i) => [
   (i % SIZE) * SPACING + SPACING / 2,
   Math.floor(i / SIZE) * SPACING + SPACING / 2
 ]);
-const neighbors = points.map((_, i) => {
-  const x = i % SIZE;
-  const y = Math.floor(i / SIZE);
-  return [
-    [x - 1, y],
-    [x + 1, y],
-    [x, y - 1],
-    [x, y + 1]
-  ]
-    .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < SIZE && ny < SIZE)
-    .map(([nx, ny]) => ny * SIZE + nx);
-});
+const neighbors = toLists(
+  points.map((_, i) => {
+    const x = i % SIZE;
+    const y = Math.floor(i / SIZE);
+    return [
+      [x - 1, y],
+      [x + 1, y],
+      [x, y - 1],
+      [x, y + 1]
+    ]
+      .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < SIZE && ny < SIZE)
+      .map(([nx, ny]) => ny * SIZE + nx);
+  })
+);
 const indices = Delaunator.from(points).triangles;
-const triangles = Array.from({ length: indices.length / 3 }, (_, i) => Array.from(indices.slice(i * 3, i * 3 + 3)));
+const triangles = Uint32Array.from(indices);
 
 const params = (heights: number[], seed = "seed") => ({
   points,

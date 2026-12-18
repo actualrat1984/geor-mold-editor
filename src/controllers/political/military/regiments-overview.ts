@@ -1,5 +1,6 @@
 import { select, sum } from "d3";
 import { Controllers } from "@/controllers";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import type { Regiment } from "@/model/political/military-generator";
@@ -389,8 +390,8 @@ function addRegimentOnClick(this: SVGGElement, event: MouseEvent): void {
   const point = getPointer(event, this);
   const cell = Pack.findCell(point[0], point[1]);
   if (cell === undefined) return;
-  const x = pack.cells.p[cell][0];
-  const y = pack.cells.p[cell][1];
+  const x = cellPoint(pack.cells, cell)[0];
+  const y = cellPoint(pack.cells, cell)[1];
   const military = pack.states[state].military!;
   const i = military.length ? last(military).i + 1 : 0;
   const n = +(pack.cells.h[cell] < 20); // naval or land

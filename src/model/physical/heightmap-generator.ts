@@ -3,6 +3,7 @@ import { leastIndex, mean } from "d3";
 import { heightmapTemplates } from "@/data/heightmap-templates";
 import { MOLD_TEMPLATE, type Mold, Molds, moldRelief } from "@/geor/mold";
 import { Lattice } from "@/model/graph/lattice";
+import { cellNeighbors } from "@/model/graph/mesh";
 import type { MapData } from "@/model/options/options-schema";
 import type { GridGraph } from "@/types/grid-graph";
 import { log } from "@/utils/logger";
@@ -110,7 +111,7 @@ class HeightmapModule {
       for (let head = 0; head < queue.length; head++) {
         const q = queue[head];
 
-        for (const c of grid.cells.c[q]) {
+        for (const c of cellNeighbors(grid.cells, q)) {
           if (change[c]) continue;
           change[c] = change[q] ** this.blobPower * (Math.random() * 0.2 + 0.9);
           if (change[c] > 1) queue.push(c);
@@ -151,7 +152,7 @@ class HeightmapModule {
         h = h ** this.blobPower * (Math.random() * 0.2 + 0.9);
         if (h < 1) return;
 
-        grid.cells.c[q].forEach((c: number) => {
+        cellNeighbors(grid.cells, q).forEach((c: number) => {
           if (used[c] || this.heights === null) return;
           this.heights[c] = lim(this.heights[c] - h * (Math.random() * 0.2 + 0.9));
           used[c] = 1;
@@ -293,7 +294,7 @@ class HeightmapModule {
 
       while (cur !== end) {
         let min = Infinity;
-        grid.cells.c[cur].forEach((e: number) => {
+        cellNeighbors(grid.cells, cur).forEach((e: number) => {
           let diff = (p[end][0] - p[e][0]) ** 2 + (p[end][1] - p[e][1]) ** 2;
           if (Math.random() > 0.8) diff = diff / 2;
           if (diff < min) {
@@ -315,7 +316,7 @@ class HeightmapModule {
       const remainingWidth = desiredWidth - i;
       const exp = 0.9 - step * remainingWidth;
       range.forEach((r: number) => {
-        grid.cells.c[r].forEach((e: number) => {
+        cellNeighbors(grid.cells, r).forEach((e: number) => {
           if (used[e]) return;
           used[e] = 1;
           query.push(e);
@@ -347,7 +348,7 @@ class HeightmapModule {
     if (!this.heights || !grid) return;
     this.heights = this.heights.map((h, i) => {
       const a = [h];
-      grid.cells.c[i].forEach((c: number) => {
+      cellNeighbors(grid.cells, i).forEach((c: number) => {
         a.push(this.heights![c]);
       });
       if (fr === 1) return (mean(a) as number) + add;
@@ -547,7 +548,7 @@ class HeightmapModule {
 
     for (let cur = start; cur !== end; ) {
       let min = Infinity;
-      for (const e of cells.c[cur]) {
+      for (const e of cellNeighbors(cells, cur)) {
         if (used[e]) continue;
         let diff = (points[end][0] - points[e][0]) ** 2 + (points[end][1] - points[e][1]) ** 2;
         // compare against the top of the [0,1) range to keep seeded generation identical to the legacy `> 0.85`/`> 0.8` checks
@@ -581,7 +582,7 @@ class HeightmapModule {
       h = h ** this.linePower - 1;
       if (h < 2) break;
       for (const f of frontier) {
-        for (const i of cells.c[f]) {
+        for (const i of cellNeighbors(cells, f)) {
           if (used[i]) continue;
           queue.push(i);
           used[i] = 1;
@@ -600,9 +601,9 @@ class HeightmapModule {
     ridge.forEach((cur, d) => {
       if (d % 6 !== 0) return;
       for (let step = 0; step < length; step++) {
-        const index = leastIndex(cells.c[cur], (a: number, b: number) => heights[a] - heights[b]);
+        const index = leastIndex(cellNeighbors(cells, cur), (a: number, b: number) => heights[a] - heights[b]);
         if (index === undefined) continue;
-        const min = cells.c[cur][index]; // downhill cell
+        const min = cellNeighbors(cells, cur)[index]; // downhill cell
         heights[min] = (heights[cur] * 2 + heights[min]) / 3;
         cur = min;
       }

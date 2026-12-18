@@ -6,7 +6,6 @@ import { MapRestoration } from "@/model/map-restoration";
 import { Layers } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
 import { viewport } from "@/renderers/viewport/viewport";
-import type { Point } from "@/types/global";
 import { Dialog } from "@/ui/dialog/dialog";
 import { toast } from "@/ui/toasts";
 import { log } from "@/utils/logger";
@@ -16,7 +15,8 @@ import { boxSideAt, type DetailBox } from "./detail";
 export { boxSideAt, type DetailBox };
 
 const MAX_SIDE = 160;
-const MAX_CELLS = 2_250_000; // measured on the planet: 2.2M cells used 3.8 GB of the tab's ~4 GB, 4M crashed it
+// measured on the planet (GTX 1050 Ti): 8.3M cells took 0.55 GB of V8 heap, 1.9 GB of typed arrays and 3.6 of 4 GB VRAM
+const MAX_CELLS = 8_500_000;
 const TARGETS_KM = [16, 8, 4, 2, 1, 0.5, 0.25];
 
 let overlay: HTMLDivElement | null = null;
@@ -49,14 +49,20 @@ export function estimateAdded(box: [number, number, number, number], side: numbe
 }
 
 /** A new cell is unchanged since the mold opened when the old cell under it was, else it keeps that cell's origin */
-export function remapOrigin(old: { p: Point[]; h: ArrayLike<number>; state: ArrayLike<number> }, origin: number[]) {
-  const land: [number, number, number][] = [];
-  for (let i = 0; i < old.p.length; i++) if (old.h[i] >= 20) land.push([old.p[i][0], old.p[i][1], i]);
-  const tree = quadtree(land);
+export function remapOrigin(
+  old: { xy: Float64Array; h: ArrayLike<number>; state: ArrayLike<number> },
+  origin: number[]
+) {
+  const land: number[] = [];
+  for (let i = 0; i < old.h.length; i++) if (old.h[i] >= 20) land.push(i);
+  const tree = quadtree<number>()
+    .x(i => old.xy[2 * i])
+    .y(i => old.xy[2 * i + 1])
+    .addAll(land);
   const { cells } = pack;
   return Array.from(cells.i, c => {
     if (cells.h[c] < 20) return cells.state[c];
-    const src = tree.find(cells.p[c][0], cells.p[c][1])?.[2];
+    const src = tree.find(cells.xy[2 * c], cells.xy[2 * c + 1]);
     return src === undefined || old.state[src] === origin[src] ? cells.state[c] : origin[src];
   });
 }
@@ -65,7 +71,7 @@ export function addDetail(box: [number, number, number, number], side: number): 
   const started = performance.now();
   const before = pack.cells.i.length;
   const geor = options.map.geor;
-  const old = geor ? { p: pack.cells.p, h: pack.cells.h, state: pack.cells.state } : null;
+  const old = geor ? { xy: pack.cells.xy, h: pack.cells.h, state: pack.cells.state } : null;
   try {
     undraw();
     MapRestoration.regraph(() => {
@@ -93,7 +99,7 @@ export function undoLastDetail(): void {
   if (!refine || refine.length <= addedFrom()) return;
   const started = performance.now();
   const geor = options.map.geor;
-  const old = geor ? { p: pack.cells.p, h: pack.cells.h, state: pack.cells.state } : null;
+  const old = geor ? { xy: pack.cells.xy, h: pack.cells.h, state: pack.cells.state } : null;
   try {
     undraw();
     MapRestoration.regraph(() => {

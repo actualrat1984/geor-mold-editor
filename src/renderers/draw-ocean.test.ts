@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
+import { toLists } from "@/model/graph/mesh";
 import defaults from "@/model/styles/default-styles.json";
 import { Layer } from "@/renderers/layer";
 import { drawOcean } from "./draw-ocean";
@@ -33,7 +34,7 @@ beforeEach(() => {
     spacing: 8,
     cellsX,
     cellsY,
-    cells: { h, c, f: h.map(() => 0) },
+    cells: { h, c: toLists(c), f: h.map(() => 0) },
     features: [{ type: "ocean" }]
   });
   const clamp = (value: number, size: number) => Math.max(0, Math.min(size - 1, Math.floor(value / 8)));

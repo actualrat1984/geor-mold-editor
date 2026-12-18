@@ -9,6 +9,7 @@ import { Goods } from "@/model/economy/goods-generator"; // also the goods icon 
 import "@/model/physical/relief-generator"; // the relief set namespace the 1.154 step migrates into
 import { NAME_BASES, readNameBase } from "@/data/name-bases";
 import { DEAL_KINDS } from "@/model/economy/deals";
+import { toVertexNeighbors, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
 import { Military } from "@/model/political/military-generator";
@@ -192,20 +193,20 @@ describe("v1.145.2 moved vertices recovery", () => {
   const createGraph = () => ({
     features: [],
     vertices: {
-      p: [
+      xy: toXY([
         [10, 10],
         [0, 0],
         [20, 0],
         [20, 20],
         [0, 20]
-      ],
-      v: [
+      ]),
+      v: toVertexNeighbors([
         [1, 2, 3],
         [4, 2, 0],
         [1, 3, 0],
         [2, 4, 0],
         [3, 1, 0]
-      ]
+      ])
     }
   });
 
@@ -267,7 +268,7 @@ describe("v1.146 rendering groups", () => {
 
   beforeEach(() => {
     globalThis.pack = {
-      cells: { culture: [0], p: [[10, 10]] },
+      cells: { culture: [0], xy: toXY([[10, 10]]) },
       cultures: [{ i: 0, base: 0 }],
       features: [
         0,
@@ -472,10 +473,10 @@ describe("v1.153.0 feature subtype and lake group styles", () => {
         f: [1, 2],
         area: [30, 20],
         culture: [1, 1],
-        p: [
+        xy: toXY([
           [10, 10],
           [20, 20]
-        ]
+        ])
       },
       features: [
         0,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEAL_KINDS } from "@/model/economy/deals";
+import { toXY } from "@/model/graph/mesh";
 import { TradeTrafficModule } from "./trade-traffic";
 
 // a road 0–1–2–3 and a branch 1–4; burg 1 at cell 0 is the market center, burg 2 at cell 3, burg 3 at cell 4
@@ -7,14 +8,14 @@ const map = () => ({
   cells: {
     h: [30, 30, 30, 30, 30, 30],
     burg: [1, 0, 0, 2, 3, 0],
-    p: [
+    xy: toXY([
       [0, 0],
       [10, 0],
       [20, 0],
       [30, 0],
       [10, 10],
       [50, 50]
-    ],
+    ]),
     routes: { 0: { 1: 0 }, 1: { 0: 0, 2: 0, 4: 0 }, 2: { 1: 0, 3: 0 }, 3: { 2: 0 }, 4: { 1: 0 } }
   },
   routes: [{ i: 0, group: "roads" }],

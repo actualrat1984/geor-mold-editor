@@ -14,6 +14,7 @@ vi.mock("@/controllers", () => ({ Controllers: {} }));
 vi.mock("@/services/assistant/provider/connection", () => ({ isConnected: () => false }));
 vi.mock("@/utils/node-utils", async original => ({ ...(await original<object>()), getPointer: () => [30, 40] }));
 
+import { toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { ContextMenu } from "./context-menu";
 
@@ -35,10 +36,10 @@ beforeEach(() => {
   Object.assign(Pack, { findCell: () => 1 });
   globalThis.pack = {
     cells: {
-      p: [
+      xy: toXY([
         [10, 20],
         [30, 40]
-      ],
+      ]),
       burg: [0, 1],
       r: [0, 0],
       f: [0, 0],

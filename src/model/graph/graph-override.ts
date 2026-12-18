@@ -1,10 +1,11 @@
 // User edits applied on top of the generated graph
-import { polygonArea, type Quadtree, quadtree } from "d3";
+import { polygonArea, type Quadtree } from "d3";
 import type { Point } from "@/types/global";
 import type { PackedGraph } from "@/types/packed-graph";
 import { TYPED_ARRAY_MAX, unique } from "@/utils/array-utils";
 import { clipPoly } from "@/utils/common-utils";
 import { rn } from "@/utils/number-utils";
+import { indexQuadtree, setVertexPoint, vertexCells, vertexCount, vertexPoint } from "./mesh";
 import { Pack } from "./pack-generator";
 
 type OverrideValue = number | number[];
@@ -29,10 +30,10 @@ class GraphOverrideModule {
     if (this.vertices !== pack.vertices) this.reset();
     const changed: number[] = [];
     for (const [vertexId, point] of points) {
-      const [from] = this.movedVertices[vertexId] ?? [pack.vertices.p[vertexId]];
+      const [from] = this.movedVertices[vertexId] ?? [vertexPoint(pack.vertices, vertexId)];
       if (String(from) === String(point)) delete this.movedVertices[vertexId];
       else this.movedVertices[vertexId] = [from, point];
-      pack.vertices.p[vertexId] = point;
+      setVertexPoint(pack.vertices, vertexId, point);
       changed.push(vertexId);
     }
     refreshDerivedData(changed);
@@ -48,20 +49,20 @@ class GraphOverrideModule {
     this.reset();
 
     const restored: number[] = [];
-    let byPosition: Quadtree<[number, number, number]> | null = null;
+    let byPosition: Quadtree<number> | null = null;
     for (const [id, [from, to]] of movedVertices) {
       let vertexId = Number(id);
-      const current = pack.vertices.p[vertexId];
-      if (!current || String(current) !== String(from)) {
+      const current = vertexPoint(pack.vertices, vertexId);
+      if (vertexId >= vertexCount(pack.vertices) || String(current) !== String(from)) {
         // the rebuild renumbered the vertices: find the one still generated at the original point
-        byPosition ??= quadtree(pack.vertices.p.map(([x, y], i) => [x, y, i] as [number, number, number]));
+        byPosition ??= indexQuadtree(pack.vertices.xy);
         const [x, y] = from as Point;
         const match = byPosition.find(x, y, POSITION_TOLERANCE);
-        if (!match || this.movedVertices[match[2]]) continue; // the graph changed around it
-        vertexId = match[2];
+        if (match === undefined || this.movedVertices[match]) continue; // the graph changed around it
+        vertexId = match;
       }
 
-      pack.vertices.p[vertexId] = to as Point;
+      setVertexPoint(pack.vertices, vertexId, to as Point);
       this.movedVertices[vertexId] = [from, to];
       restored.push(vertexId);
     }
@@ -77,7 +78,7 @@ class GraphOverrideModule {
     }
 
     const moved = Object.entries(this.movedVertices);
-    for (const [id, [from]] of moved) pack.vertices.p[Number(id)] = from as Point;
+    for (const [id, [from]] of moved) setVertexPoint(pack.vertices, Number(id), from as Point);
 
     this.reset();
     refreshDerivedData(moved.map(([id]) => Number(id)));
@@ -113,7 +114,9 @@ function refreshDerivedData(vertexIds: number[]): void {
   if (!vertexIds.length) return;
   const { cells, vertices, features } = pack;
 
-  const cellIds = unique(vertexIds.flatMap(vertexId => vertices.c[vertexId])).filter(cellId => cellId < cells.i.length);
+  const cellIds = unique(vertexIds.flatMap(vertexId => vertexCells(vertices, vertexId))).filter(
+    cellId => cellId < cells.i.length
+  );
   for (const cellId of cellIds) {
     const area = Math.min(rn(Math.abs(polygonArea(Pack.getPolygon(cellId)))), TYPED_ARRAY_MAX.UINT16);
     const feature = features[cells.f[cellId]];
@@ -126,7 +129,7 @@ function refreshDerivedData(vertexIds: number[]): void {
     const feature = features[featureId];
     if (feature?.type !== "ocean" && feature?.vertices?.length) {
       const points = clipPoly(
-        feature.vertices.map(vertexId => vertices.p[vertexId]),
+        feature.vertices.map(vertexId => vertexPoint(vertices, vertexId)),
         options.map.graph.width,
         options.map.graph.height
       );

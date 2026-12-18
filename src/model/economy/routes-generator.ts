@@ -2,6 +2,7 @@ import Alea from "alea";
 import { type CurveFactory, curveCatmullRom, line } from "d3";
 import Delaunator from "delaunator";
 import type { Label } from "@/model/annotations/labels-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import type { River } from "@/model/physical/river-generator";
@@ -207,6 +208,12 @@ type RiverRun = {
   firstCanonicalIndexInRiver: number; // river.cells index of the run's source-most cell
 };
 
+/** squared distance between two cell sites, without allocating points on the pathfinding hot path */
+const cellDistance2 = (a: number, b: number) => {
+  const { xy } = pack.cells;
+  return (xy[2 * a] - xy[2 * b]) ** 2 + (xy[2 * a + 1] - xy[2 * b + 1]) ** 2;
+};
+
 class RoutesModule {
   private connections = new Set<number>(); // directed cell pairs, see pairKey
   private riverEdges: Map<number, Map<number, RiverEdge>> = new Map();
@@ -331,7 +338,7 @@ class RoutesModule {
     const habitability = pack.biomes[pack.cells.biome[next]].habitability;
     if (!habitability) return Infinity; // inhabitable cells are not passable (e.g. glacier)
 
-    const distanceCost = distanceSquared(pack.cells.p[current], pack.cells.p[next]);
+    const distanceCost = cellDistance2(current, next);
     const habitabilityModifier = 1 + Math.max(100 - habitability, 0) / 1000; // [1, 1.1];
     const heightModifier = 1 + Math.max(pack.cells.h[next] - 25, 0) / 25; // [1, 4]
     const connectionModifier = this.connections.has(pairKey(current, next)) ? 0.5 : 1;
@@ -342,7 +349,7 @@ class RoutesModule {
   }
 
   getWaterPathCost(current: number, next: number) {
-    const { h, r, p, t, g } = pack.cells;
+    const { h, r, t, g } = pack.cells;
     if (this.impassable[next]) return Infinity;
     const connectionModifier = this.connections.has(pairKey(current, next)) ? 0.5 : 1;
 
@@ -350,7 +357,7 @@ class RoutesModule {
       // land cell: only navigable via a river, and only along the actual river course
       if (!Rivers.isNavigable(next)) return Infinity;
       if (!this.riverEdges.get(current)?.has(next)) return Infinity;
-      return distanceSquared(p[current], p[next]) * RIVER_TYPE_MODIFIER * connectionModifier;
+      return cellDistance2(current, next) * RIVER_TYPE_MODIFIER * connectionModifier;
     }
 
     // leaving a land cell into water
@@ -367,7 +374,7 @@ class RoutesModule {
     }
     if (grid.cells.temp[g[next]] < MIN_PASSABLE_SEA_TEMP) return Infinity;
 
-    const distanceCost = distanceSquared(p[current], p[next]);
+    const distanceCost = cellDistance2(current, next);
     const typeModifier = ROUTE_TYPE_MODIFIERS[t[next]] || ROUTE_TYPE_MODIFIERS.default;
     return distanceCost * typeModifier * connectionModifier;
   }
@@ -534,7 +541,7 @@ class RoutesModule {
   }
 
   private preparePointsArray(): Point[] {
-    return pack.cells.p.map((_point, cellId) => this.getCellAnchor(cellId));
+    return Array.from(pack.cells.i, cellId => this.getCellAnchor(cellId));
   }
 
   /** the anchors of a path's own cells, indexed by cell: one route needs no whole-map array */
@@ -549,7 +556,7 @@ class RoutesModule {
     const { cells, burgs } = pack;
     const burgId = cells.burg[cellId];
     if (burgId) return [burgs[burgId].x, burgs[burgId].y];
-    const [x, y] = cells.p[cellId];
+    const [x, y] = cellPoint(cells, cellId);
     return [x, y];
   }
 

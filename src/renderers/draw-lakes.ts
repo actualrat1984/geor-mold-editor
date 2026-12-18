@@ -1,3 +1,4 @@
+import { vertexPoint } from "@/model/graph/mesh";
 import type { Layer } from "@/renderers/layer";
 import { findEl } from "@/utils/node-utils";
 import { getLakeRipples } from "./lake-ripples";
@@ -45,7 +46,7 @@ function drawLakeEmbellishments(layer: Layer): void {
     const style = styles.lakes.groups[use.parentElement!.dataset.group!]?.options;
     if (!style || style.embellishment === "none") continue;
     const feature = pack.features[Number(use.getAttribute("data-f"))];
-    const points = feature.vertices.map(vertex => pack.vertices.p[vertex]);
+    const points = feature.vertices.map(vertex => vertexPoint(pack.vertices, vertex));
     const { path, x, y, width, height, gap } = getLakeRipples(
       points,
       grid.spacing,

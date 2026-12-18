@@ -5,6 +5,7 @@ import { Labels } from "@/model/annotations/labels-generator";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Features } from "@/model/physical/features-generator";
@@ -313,7 +314,7 @@ describe("Burgs: capital, move, remove", () => {
         h: [10, 30, 30, 30, 30],
         development: [0, 0, 0, 0, 0],
         pop: [0, 0, 0, 0, 0],
-        c: [[], [], [], [], []],
+        c: toLists([[], [], [], [], []]),
         f: [0, 1, 1, 1, 1]
       }
     });
@@ -580,11 +581,11 @@ describe("Zones, Markers, Routes, labels and regiments", () => {
     Object.assign(pack, {
       cells: {
         burg: [0, 0, 0],
-        p: [
+        xy: toXY([
           [0, 0],
           [0, 0],
           [10, 20]
-        ]
+        ])
       }
     });
     const config = Markers.getConfig();
@@ -765,7 +766,7 @@ describe("States: chronicle, painting and merging as provinces", () => {
         province: [0, 1, 1, 0, 0],
         burg: [0, 1, 0, 2, 0],
         culture: [0, 1, 1, 1, 1],
-        c: [[1], [0, 2], [1, 3], [2, 4], [3]]
+        c: toLists([[1], [0, 2], [1, 3], [2, 4], [3]])
       }
     });
     vi.spyOn(Burgs, "changeGroup").mockImplementation(() => {});
@@ -1069,7 +1070,7 @@ describe("Military", () => {
         { i: 1, military: [{ i: 0, u: { infantry: 5, archers: 3 }, a: 8, x: 10, y: 10, n: 0 }] },
         { i: 2, military: [{ i: 0, u: { infantry: 1 }, a: 1, x: 0, y: 0, n: 0 }] }
       ],
-      cells: { p: [[5, 6]], h: [30] }
+      cells: { xy: toXY([[5, 6]]), h: [30] }
     });
     vi.stubGlobal("options", {
       map: {

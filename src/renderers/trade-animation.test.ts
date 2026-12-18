@@ -10,6 +10,7 @@ vi.mock("./draw-trade-animation", () => ({
 import { DEAL_KINDS } from "@/model/economy/deals";
 import { Markets } from "@/model/economy/markets-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { toXY } from "@/model/graph/mesh";
 import type { Deal } from "@/types/economy";
 import { TradeAnimationModule } from "./trade-animation";
 
@@ -25,12 +26,12 @@ function makePack(
     cells: {
       h: [20, 20, 10, 10], // 0,1 = land (≥20); 2,3 = water (<20)
       burg: [0, 0, 0, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [10, 0],
         [20, 0],
         [30, 0]
-      ] as [number, number][],
+      ] as [number, number][]),
       routes: cellRoutes
     },
     burgs: [
@@ -116,11 +117,11 @@ describe("getPath", () => {
         h: [20, 10, 10],
         burg: [1, 0, 2],
         haven: [1, 0, 0],
-        p: [
+        xy: toXY([
           [0, 0],
           [10, 0],
           [20, 0]
-        ],
+        ]),
         routes: { 0: { 1: 0 }, 1: { 0: 0, 2: 0 }, 2: { 1: 0 } }
       },
       burgs: [null, { i: 1, cell: 0, x: 4, y: 0, port: 1 }, { i: 2, cell: 2, x: 20, y: 0, port: 0 }],
@@ -162,12 +163,12 @@ describe("getPath", () => {
       cells: {
         h: [20, 20, 20, 20],
         burg: [0, 0, 0, 0], // no port burg anywhere
-        p: [
+        xy: toXY([
           [0, 0],
           [10, 0],
           [20, 0],
           [30, 0]
-        ] as [number, number][],
+        ] as [number, number][]),
         routes: { 0: { 1: 0 }, 1: { 0: 0, 2: 0 }, 2: { 1: 0, 3: 1 }, 3: { 2: 1 } }
       },
       burgs: [null, { i: 1, cell: 0, x: 0, y: 0, port: 0 }, { i: 2, cell: 3, x: 30, y: 0, port: 0 }],
@@ -187,12 +188,12 @@ describe("getPath", () => {
       cells: {
         h: [20, 20, 20, 20],
         burg: [0, 0, 3, 0], // cell 2 → burg 3 (port)
-        p: [
+        xy: toXY([
           [0, 0],
           [10, 0],
           [20, 0],
           [30, 0]
-        ] as [number, number][],
+        ] as [number, number][]),
         routes: { 0: { 1: 0 }, 1: { 0: 0, 2: 0 }, 2: { 1: 0, 3: 1 }, 3: { 2: 1 } }
       },
       burgs: [

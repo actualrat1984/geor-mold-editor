@@ -1,9 +1,9 @@
 import { GraphOverride } from "@/model/graph/graph-override";
+import { vertexPoint } from "@/model/graph/mesh";
 import { Layers } from "@/renderers/layers";
 import { drawMesh, removeMesh } from "@/renderers/overlays/vertex-mesh";
 import type { Point } from "@/types/global";
 import { Dialog } from "@/ui/dialog/dialog";
-
 import { MapBrush } from "@/ui/map/map-brush";
 import { StatusLine } from "@/ui/status-line";
 import { t } from "@/utils/i18n";
@@ -104,10 +104,10 @@ function finishStroke(): void {
   active = null;
   if (!stroke || source !== pack.vertices) return;
 
-  const before = new Map([...stroke.before].filter(([id, p]) => String(p) !== String(pack.vertices.p[id])));
+  const before = new Map([...stroke.before].filter(([id, p]) => String(p) !== String(vertexPoint(pack.vertices, id))));
   if (before.size) {
     for (const [id, point] of before) if (!baseline.has(id)) baseline.set(id, point);
-    remember({ before, after: new Map([...before.keys()].map(id => [id, pack.vertices.p[id]])) });
+    remember({ before, after: new Map([...before.keys()].map(id => [id, vertexPoint(pack.vertices, id)])) });
   }
 
   redraw();
@@ -156,7 +156,7 @@ function reset(): void {
 
 /** session edits as a map of vertex id to the position it had when the session started */
 function restorable(): Map<number, Point> {
-  return new Map([...baseline].filter(([id, p]) => String(p) !== String(pack.vertices.p[id])));
+  return new Map([...baseline].filter(([id, p]) => String(p) !== String(vertexPoint(pack.vertices, id))));
 }
 
 /** commit what is done so far and start a fresh session without leaving the tool */

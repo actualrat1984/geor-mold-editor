@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
+import { toXY } from "@/model/graph/mesh";
 import defaults from "@/model/styles/default-styles.json";
 import { stylesSchema } from "@/model/styles/styles-schema";
 import type { Layer } from "@/renderers/layer";
@@ -54,12 +55,12 @@ describe("lake embellishment rendering", () => {
         { i: 2, type: "island", land: true, subtype: "lake_island", group: "custom_islands" }
       ],
       vertices: {
-        p: [
+        xy: toXY([
           [0, 0],
           [80, 0],
           [80, 40],
           [0, 40]
-        ]
+        ])
       }
     } as unknown as typeof pack;
     return layer;

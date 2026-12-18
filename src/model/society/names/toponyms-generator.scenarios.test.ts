@@ -3,6 +3,7 @@ import { group } from "d3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fitsOf, settlementOf } from "@/data/name-concepts";
 import { Goods } from "@/model/economy/goods-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Rivers } from "@/model/physical/river-generator";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import type { Meaning } from "@/types/names";
@@ -63,7 +64,8 @@ describe.each(["world", "highFantasy", "oriental"])("names of a %s map", set => 
     const { cells, features, rivers } = pack;
     const isMouth = (cell: number) =>
       Boolean(cells.conf[cell]) || rivers.some(river => river.i === cells.r[cell] && river.mouth === cell);
-    const hasDeposit = (cell: number) => [cell, ...cells.c[cell]].some(near => Goods.get(cells.good[near]));
+    const hasDeposit = (cell: number) =>
+      [cell, ...cellNeighbors(cells, cell)].some(near => Goods.get(cells.good[near]));
 
     for (const burg of living(pack.burgs)) {
       for (const concept of concepts(burg.meaning!)) {

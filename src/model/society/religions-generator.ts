@@ -1,6 +1,7 @@
 import { quadtree } from "d3";
 import { Goods } from "@/model/economy/goods-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellNeighbors, cellPoint, type Lists, listOf } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { getMixedColor, getRandomColor, requireColor } from "@/utils/color-utils";
 import { FlatQueue } from "@/utils/flat-queue";
@@ -719,14 +720,14 @@ class ReligionsModule {
 
       // pre-populate with locked centers
       for (const { center } of lockedReligions) {
-        religionsTree.add(cells.p[center]);
+        religionsTree.add(cellPoint(cells, center));
       }
 
       // min distance between religion inceptions
       const spacing = (options.map.graph.width + options.map.graph.height) / 2 / desiredReligionNumber;
 
       for (const cellId of candidateCells) {
-        const [x, y] = cells.p[cellId];
+        const [x, y] = cellPoint(cells, cellId);
 
         if (religionsTree.find(x, y, spacing) === undefined) {
           religionCells.push(cellId);
@@ -745,7 +746,7 @@ class ReligionsModule {
 
       if (validBurgs.length >= requiredReligionsNumber)
         return validBurgs.sort((a, b) => b.population! - a.population!).map(burg => burg.cell);
-      return cells.i.filter(i => cells.s[i] > 2).sort((a, b) => cells.s[b] - cells.s[a]);
+      return Array.from(cells.i.filter(i => cells.s[i] > 2)).sort((a, b) => cells.s[b] - cells.s[a]);
     }
   }
 
@@ -961,7 +962,7 @@ class ReligionsModule {
     for (const cellId of pack.cells.i) {
       const religionId = religionIds[cellId];
       if (!organizedIds.has(religionId)) continue;
-      if (!pack.cells.c[cellId].some(neighborId => religionIds[neighborId] !== religionId)) continue;
+      if (!cellNeighbors(pack.cells, cellId).some(neighborId => religionIds[neighborId] !== religionId)) continue;
 
       const cells = boundaryCells.get(religionId) ?? [];
       cells.push(cellId);
@@ -1014,7 +1015,7 @@ class ReligionsModule {
   }
 
   private getReligionsInRadius(
-    neighbors: number[][],
+    neighbors: Lists,
     center: number,
     religionIds: Uint16Array,
     religionId: number,
@@ -1031,7 +1032,7 @@ class ReligionsModule {
       const cellId = queue.shift()!;
       checked[cellId] = true;
 
-      for (const neibId of neighbors[cellId]) {
+      for (const neibId of listOf(neighbors, cellId)) {
         if (checked[neibId]) continue;
         checked[neibId] = true;
 
@@ -1099,7 +1100,7 @@ class ReligionsModule {
       const religion = religionsMap.get(r)!;
       const { culture, expansion, expansionism } = religion;
 
-      cells.c[cellId].forEach(nextCell => {
+      cellNeighbors(cells, cellId).forEach(nextCell => {
         if (expansion === "culture" && culture !== cells.culture[nextCell]) return;
         if (expansion === "state" && state !== cells.state[nextCell]) return;
         if (religionsMap.get(religionIds[nextCell])?.lock) return;
@@ -1147,7 +1148,7 @@ class ReligionsModule {
       const { e: cellId, p, r, b: baseReligionId } = queue.pop();
       const religion = religionsMap.get(r)!;
 
-      for (const nextCell of cells.c[cellId]) {
+      for (const nextCell of cellNeighbors(cells, cellId)) {
         if (religionsMap.get(religionIds[nextCell])?.lock) continue;
 
         const religionCost = religionIds[nextCell] === baseReligionId ? 0 : 2000;

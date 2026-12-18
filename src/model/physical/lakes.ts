@@ -1,4 +1,5 @@
 import { mean, min } from "d3";
+import { cellNeighbors, vertexCells } from "@/model/graph/mesh";
 import { unique } from "@/utils/array-utils";
 import { isLand } from "@/utils/height-utils";
 import { rn } from "@/utils/number-utils";
@@ -103,7 +104,7 @@ class LakesModule {
       while (queue.length && isDeep) {
         const cellId: number = queue.pop() as number;
 
-        for (const neibCellId of cells.c[cellId]) {
+        for (const neibCellId of cellNeighbors(cells, cellId)) {
           if (checked[neibCellId] === feature.i) continue;
           if (h[neibCellId] >= MAX_ELEVATION) continue;
 
@@ -123,7 +124,9 @@ class LakesModule {
 
   defineShoreline(feature: Feature) {
     return unique(
-      feature.vertices.flatMap(vertexIndex => pack.vertices.c[vertexIndex].filter(index => isLand(index, pack)))
+      feature.vertices.flatMap(vertexIndex =>
+        vertexCells(pack.vertices, vertexIndex).filter(index => isLand(index, pack))
+      )
     );
   }
 }

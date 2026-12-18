@@ -1,6 +1,7 @@
 // Map restoration on real generated maps: Risk heightmap edits, Submap and Transform. See docs/prd/map-restoration-tests.md
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Production } from "@/model/economy/production-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Features } from "@/model/physical/features-generator";
 import { Rivers } from "@/model/physical/river-generator";
@@ -14,7 +15,7 @@ const { Resample } = await import("./resample");
 /** the data a restore must keep, by cell where it lives on cells */
 function fingerprint() {
   const { cells } = pack;
-  const at = (cell: number) => cells.p[cell].join();
+  const at = (cell: number) => cellPoint(cells, cell).join();
   const byCell = (values: ArrayLike<number>) => Array.from(cells.i, cell => `${at(cell)}:${values[cell]}`).sort();
   return {
     cells: Object.fromEntries(
@@ -141,7 +142,7 @@ describe("Risk heightmap edit", () => {
 
   it("without water erosion, keeps the carved heights of untouched land and the drawn heights of edited land", async () => {
     await generateMap({ seed: "restoration-heights" });
-    const at = (cell: number) => pack.cells.p[cell].join();
+    const at = (cell: number) => cellPoint(pack.cells, cell).join();
     const eroded = new Map(Array.from(pack.cells.i, cell => [at(cell), pack.cells.h[cell]]));
     const previous = grid.cells.h.slice();
     expect(Array.from(pack.cells.i).some(cell => pack.cells.h[cell] !== previous[pack.cells.g[cell]])).toBe(true);
@@ -333,11 +334,12 @@ describe("Submap and Transform", () => {
       // the state with the most land in the window loses its burgs there, whatever the generated map looks like
       const land: number[] = [];
       for (const cell of pack.cells.i)
-        if (inWindow(pack.cells.p[cell])) land[pack.cells.state[cell]] = (land[pack.cells.state[cell]] ?? 0) + 1;
+        if (inWindow(cellPoint(pack.cells, cell)))
+          land[pack.cells.state[cell]] = (land[pack.cells.state[cell]] ?? 0) + 1;
       const stateId = land.reduce((best, count, id) => (id && count > (best ? land[best] : 0) ? id : best), 0);
       // a burg stays on the submap by its cell: a port can lie just off the window edge
       for (const burg of living(pack.burgs)) {
-        if (burg.state !== stateId || !inWindow(pack.cells.p[burg.cell])) continue;
+        if (burg.state !== stateId || !inWindow(cellPoint(pack.cells, burg.cell))) continue;
         Object.assign(burg, { removed: true, capital: 0 });
         pack.cells.burg[burg.cell] = 0;
       }

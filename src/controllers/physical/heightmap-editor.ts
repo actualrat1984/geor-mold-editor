@@ -20,6 +20,7 @@ import { placeImage } from "@/controllers/physical/image-placement";
 import { heightmapTemplates } from "@/data/heightmap-templates";
 import { ErasePipeline } from "@/model/generation-pipeline";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors, listOf } from "@/model/graph/mesh";
 import { MapRestoration } from "@/model/map-restoration";
 import { Options } from "@/model/options/options-model";
 import { HeightmapGenerator } from "@/model/physical/heightmap-generator";
@@ -1168,7 +1169,7 @@ function collectFillSelection(
 
     selection.push(cell);
     if (grid.cells.b[cell]) reachedBorder = true;
-    neighbors[cell].forEach((next: number) => {
+    listOf(neighbors, cell).forEach((next: number) => {
       if (!visited[next]) stack.push(next);
     });
   }
@@ -1191,7 +1192,7 @@ function applyConeToSelection(selection: number[], isWaterFill: boolean, targetH
   const queue: number[] = [];
   let head = 0;
   selection.forEach(cell => {
-    const isEdgeCell = neighbors[cell].some((next: number) => !inSelection[next]);
+    const isEdgeCell = listOf(neighbors, cell).some((next: number) => !inSelection[next]);
     if (!isEdgeCell) return;
     inSelection[cell] = 2;
     queue.push(cell);
@@ -1200,7 +1201,7 @@ function applyConeToSelection(selection: number[], isWaterFill: boolean, targetH
   while (head < queue.length) {
     const cell = queue[head++];
     const nextDistance = edgeDistance[cell] + 1;
-    neighbors[cell].forEach((next: number) => {
+    listOf(neighbors, cell).forEach((next: number) => {
       if (inSelection[next] !== 1) return;
       inSelection[next] = 2;
       edgeDistance[next] = nextDistance;
@@ -1286,7 +1287,7 @@ function changeHeightForSelection(selection: number[], start: number): void {
     selection.forEach(i => {
       heights[i] = rn(
         ((mean(
-          grid.cells.c[i]
+          cellNeighbors(grid.cells, i)
             .filter((c: number) => (land ? heights[c] >= 20 : ocean ? heights[c] < 20 : true))
             .map((c: number) => heights[c])
         ) ?? 0) +

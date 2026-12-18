@@ -11,6 +11,7 @@ import {
   weightOf
 } from "@/data/name-concepts";
 import { Goods } from "@/model/economy/goods-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { NameBase } from "@/types/names";
 import { pickWeighted } from "@/utils/probability-utils";
@@ -116,7 +117,7 @@ class SitesModule {
     if (COLD.includes(biome)) site.cold = 2;
     if (HOT.includes(biome)) site.hot = 1;
 
-    const good = [cell, ...cells.c[cell]].map(near => Goods.get(cells.good?.[near])).find(Boolean);
+    const good = [cell, ...cellNeighbors(cells, cell)].map(near => Goods.get(cells.good?.[near])).find(Boolean);
     if (good?.tags.some(tag => tag === "ore" || tag === "metal" || tag === "mineral")) site.ore = 3;
     const goodName = good?.name.toLowerCase() ?? "";
     site.good = [goodName, goodName.replace(/s$/, "")].find(isConcept);

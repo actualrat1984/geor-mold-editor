@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toLists } from "@/model/graph/mesh";
 import { Burgs } from "./burgs-generator";
 import { noFinance, States } from "./states-generator";
 
@@ -128,7 +129,7 @@ describe("StatesModule.setCells", () => {
         h: [30, 30, 30],
         state: Uint16Array.from([1, 1, 1]),
         province: Uint16Array.from([1, 1, 2]),
-        c: [[1], [0, 2], [1]],
+        c: toLists([[1], [0, 2], [1]]),
         burg: [0, 0, 0]
       },
       provinces: [0, { i: 1, state: 1, center: 0 }, { i: 2, state: 1, center: 2 }],
@@ -155,7 +156,7 @@ describe("StatesModule.setCells", () => {
         h: [30, 30, 30, 30],
         state: Uint16Array.from([1, 1, 3, 2]),
         province: Uint16Array.from([1, 1, 2, 3]),
-        c: cell === 0 ? [[2, 3], [], [0], [0]] : [[], [2, 3], [1], [1]],
+        c: toLists(cell === 0 ? [[2, 3], [], [0], [0]] : [[], [2, 3], [1], [1]]),
         burg: [0, 0, 0, 0]
       },
       provinces: [

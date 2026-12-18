@@ -1,3 +1,4 @@
+import { cellPoint } from "@/model/graph/mesh";
 import type { State } from "@/model/political/states-generator";
 import type { Point } from "@/types/global";
 import type { TypedArray } from "@/types/packed-graph";
@@ -18,7 +19,7 @@ const SHORT_NAME_GAIN = 1.15;
 export function fitStateLabel(state: State, group: string): { pathPoints: Point[]; text: string; fontSize: number } {
   const mode = options.map.labels.groups.find(option => option.name === group)?.mode || "auto";
   const fullName = state.fullName || state.name;
-  const pole = state.pole || pack.cells.p[state.center];
+  const pole = state.pole || cellPoint(pack.cells, state.center);
   const cellsNumber = state.cells;
   if (!cellsNumber) return { pathPoints: [], text: mode === "short" ? state.name : fullName, fontSize: 100 };
 

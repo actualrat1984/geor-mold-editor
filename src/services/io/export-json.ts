@@ -1,3 +1,4 @@
+import { cellPoint, listOf, vertexCells, vertexCount, vertexNeighbors, vertexPoint } from "@/model/graph/mesh";
 import { mapHistory } from "@/model/map-history";
 import { NameBases } from "@/model/society/names/name-bases";
 import { getFileName } from "@/services/io/file-name";
@@ -131,7 +132,6 @@ function getPackCellsData() {
   const data = {
     v: pack.cells.v,
     c: pack.cells.c,
-    p: pack.cells.p,
     g: Array.from(pack.cells.g),
     h: Array.from(pack.cells.h),
     area: Array.from(pack.cells.area),
@@ -160,9 +160,9 @@ function getPackCellsData() {
   return {
     cells: Array.from(pack.cells.i).map(cellId => ({
       i: cellId,
-      v: data.v[cellId],
-      c: data.c[cellId],
-      p: data.p[cellId],
+      v: listOf(data.v, cellId),
+      c: listOf(data.c, cellId),
+      p: cellPoint(pack.cells, cellId),
       g: data.g[cellId],
       h: data.h[cellId],
       area: data.area[cellId],
@@ -187,11 +187,11 @@ function getPackCellsData() {
       development: data.development[cellId],
       prosperity: data.prosperity[cellId]
     })),
-    vertices: Array.from(pack.vertices.p).map((_, vertexId) => ({
+    vertices: Array.from({ length: vertexCount(pack.vertices) }, (_, vertexId) => ({
       i: vertexId,
-      p: pack.vertices.p[vertexId],
-      v: pack.vertices.v[vertexId],
-      c: pack.vertices.c[vertexId]
+      p: vertexPoint(pack.vertices, vertexId),
+      v: vertexNeighbors(pack.vertices, vertexId),
+      c: vertexCells(pack.vertices, vertexId)
     })),
     features: pack.features,
     biomes: pack.biomes,
@@ -228,8 +228,8 @@ function getGridCellsData() {
   const gridData = {
     cells: (Array.from(grid.cells.i) as number[]).map((cellId: number) => ({
       i: cellId,
-      v: dataArrays.v[cellId],
-      c: dataArrays.c[cellId],
+      v: listOf(dataArrays.v, cellId),
+      c: listOf(dataArrays.c, cellId),
       b: dataArrays.b[cellId],
       f: dataArrays.f[cellId],
       t: dataArrays.t[cellId],
@@ -237,11 +237,11 @@ function getGridCellsData() {
       temp: dataArrays.temp[cellId],
       prec: dataArrays.prec[cellId]
     })),
-    vertices: Array.from(grid.vertices.p).map((_: unknown, vertexId: number) => ({
+    vertices: Array.from({ length: vertexCount(grid.vertices) }, (_, vertexId) => ({
       i: vertexId,
-      p: grid.vertices.p[vertexId],
-      v: grid.vertices.v[vertexId],
-      c: grid.vertices.c[vertexId]
+      p: vertexPoint(grid.vertices, vertexId),
+      v: vertexNeighbors(grid.vertices, vertexId),
+      c: vertexCells(grid.vertices, vertexId)
     })),
     sampling: grid.sampling,
     spacing: grid.spacing,

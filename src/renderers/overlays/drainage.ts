@@ -1,6 +1,7 @@
 // Water drainage over a raw heightmap: flow arrows, the depressions that get filled and the lakes to be
 
 import { Grid } from "@/model/graph/grid-generator";
+import { type Lists, listOf } from "@/model/graph/mesh";
 import { Precipitation } from "@/model/physical/precipitation-generator";
 import { MIN_FLUX_TO_FORM_RIVER } from "@/model/physical/river-generator";
 import { Temperature } from "@/model/physical/temperature-generator";
@@ -102,7 +103,7 @@ export function removeDrainage(): void {
   findEl("drainage")?.remove();
 }
 
-type DrainageCells = { i: ArrayLike<number>; c: number[][]; b: ArrayLike<number>; h: ArrayLike<number> };
+type DrainageCells = { i: ArrayLike<number>; c: Lists; b: ArrayLike<number>; h: ArrayLike<number> };
 
 interface Drainage {
   target: Int32Array; // outlet neighbor of a land cell, -1 for sinks
@@ -129,7 +130,7 @@ function computeDrainage(cells: DrainageCells, prec: ArrayLike<number>): Drainag
 
   while (queue.length) {
     const i = queue.pop();
-    for (const neighbor of c[i]) {
+    for (const neighbor of listOf(c, i)) {
       if (visited[neighbor]) continue;
       visited[neighbor] = 1;
       filled[neighbor] = Math.max(h[neighbor], filled[i] + EPSILON);
@@ -146,7 +147,7 @@ function computeDrainage(cells: DrainageCells, prec: ArrayLike<number>): Drainag
     if (h[i] < SEA_LEVEL || b[i]) continue;
     land.push(i);
     depth[i] = filled[i] - h[i];
-    for (const neighbor of c[i]) {
+    for (const neighbor of listOf(c, i)) {
       if (filled[neighbor] < filled[target[i] === -1 ? i : target[i]]) target[i] = neighbor;
     }
   }

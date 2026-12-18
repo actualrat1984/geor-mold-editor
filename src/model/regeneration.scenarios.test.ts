@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Accounts } from "@/model/economy/accounts";
 import { Goods } from "@/model/economy/goods-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Rivers } from "@/model/physical/river-generator";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -73,7 +74,7 @@ describe("Burgs on the map", () => {
         !Routes.isConnected(cell) &&
         pack.cells.state[cell] === burg.state
     )!;
-    Burgs.move(burg.i!, ...pack.cells.p[free]);
+    Burgs.move(burg.i!, ...cellPoint(pack.cells, free));
     expect(Routes.isConnected(burg.cell)).toBe(true);
   });
 
@@ -86,7 +87,7 @@ describe("Burgs on the map", () => {
         living(pack.burgs).filter(b => pack.cells.province[b.cell] === p.i).length > 1
     )!;
     const seat = pack.burgs[province.burg];
-    States.add(...pack.cells.p[seat.cell]);
+    States.add(...cellPoint(pack.cells, seat.cell));
     expect(province.burg).not.toBe(seat.i);
     expect(pack.burgs[province.burg].state).toBe(province.state);
     expect(pack.cells.province[province.center]).toBe(province.i);

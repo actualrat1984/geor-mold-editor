@@ -2,6 +2,7 @@
 // (planet coordinates) and new Studio nations, and hands them to the atlas, or saves them as a file for it
 
 import { color as d3color } from "d3";
+import { cellPoint } from "@/model/graph/mesh";
 import { Dialog } from "@/ui/dialog/dialog";
 import { toast } from "@/ui/toasts";
 import { getIsolines } from "@/utils/path-utils";
@@ -147,7 +148,7 @@ export function buildWorldPatch(): WorldPatch {
       ...time
     });
     if (stateId && owner.startsWith(`${base}-n`)) {
-      const pole = state.pole ?? cells.p[state.center];
+      const pole = state.pole ?? cellPoint(cells, state.center);
       put.unshift({
         id: owner,
         type: "nation",

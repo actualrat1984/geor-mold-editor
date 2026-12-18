@@ -15,11 +15,12 @@ import "@/model/styles/styles";
 import { Goods } from "@/model/economy/goods-generator";
 import { Output } from "@/model/economy/output";
 import { Production } from "@/model/economy/production-generator";
+import { cellPolygon, toLists, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { drawGoods } from "./draw-goods";
 
 // two cells, one at the origin and one far to the right, each producing one good
-const CELLS = [
+const CELLS: [number, number][] = [
   [50, 50],
   [550, 50]
 ];
@@ -36,22 +37,22 @@ beforeEach(() => {
   globalThis.pack = {
     cells: {
       i: [0, 1],
-      p: CELLS,
+      xy: toXY(CELLS),
       good: [1, 2],
-      v: [
+      v: toLists([
         [0, 1, 2],
         [3, 4, 5]
-      ]
+      ])
     },
     vertices: {
-      p: [
+      xy: toXY([
         [40, 40],
         [60, 40],
         [50, 60],
         [540, 40],
         [560, 40],
         [550, 60]
-      ]
+      ])
     },
     burgs: [{}, { i: 1, x: 50, y: 60, production: {} }, { i: 2, x: 550, y: 60, production: {} }]
   } as never;
@@ -65,7 +66,7 @@ beforeEach(() => {
   });
   Object.assign(Output, { getRural: () => Array.from(pack.cells.i, cellOutput) });
   Object.assign(Production, { getBurgProduction });
-  Object.assign(Pack, { getPolygon: (cellId: number) => pack.cells.v[cellId].map(v => pack.vertices.p[v]) });
+  Object.assign(Pack, { getPolygon: (cellId: number) => cellPolygon(pack.cells, pack.vertices, cellId) });
   cellOutput.mockReset().mockImplementation(cellId => (cellId === 0 ? { 1: 4 } : { 2: 8 }) as GoodUnits);
   getBurgProduction.mockReset().mockImplementation(burg => (burg.i === 1 ? { 1: 5, 2: 2 } : { 2: 9 }) as GoodUnits);
   styles.goods.groups.goodsCells.options = { render: true };

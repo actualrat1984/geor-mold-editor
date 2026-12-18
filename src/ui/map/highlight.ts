@@ -1,4 +1,5 @@
 import { easeBounceOut, easeLinear, easeSinIn, interpolateString, select, transition } from "d3";
+import { cellNeighbors, cellPoint } from "@/model/graph/mesh";
 import { Layers } from "@/renderers/layers";
 import { viewport } from "@/renderers/viewport/viewport";
 import type { Point } from "@/types/global";
@@ -105,14 +106,14 @@ export function highlightEmblemElement(type: string, element: EmblemOwner) {
     return;
   }
 
-  const [x, y] = element.pole || cells.p[element.center ?? 0];
+  const [x, y] = element.pole || cellPoint(cells, element.center ?? 0);
   const owner = type === "state" ? cells.state : cells.province;
   const borderCells = Array.from(cells.i).filter(
-    id => owner[id] === element.i && cells.c[id].some(n => owner[n] !== element.i)
+    id => owner[id] === element.i && cellNeighbors(cells, id).some(n => owner[n] !== element.i)
   );
   const rays = borderCells
     .filter((_cellId, index) => !(index % 2))
-    .map(cellId => cells.p[cellId])
+    .map(cellId => cellPoint(cells, cellId))
     .map(([px, py]) => [px, py, Math.hypot(px - x, py - y)]);
 
   layer

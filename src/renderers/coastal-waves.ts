@@ -1,4 +1,5 @@
 import Alea from "alea";
+import { type Lists, listOf } from "@/model/graph/mesh";
 import type { StylesData } from "@/types/styles";
 import { wavyDash } from "@/utils/path-utils";
 
@@ -56,19 +57,19 @@ export function getCoastalWaves(params: CoastalWaveParams): string {
 }
 
 /** Cells from the shore per water cell: 1 on the coastal ring, 0 on land and beyond `reach`. Not cells.t: it stops at 9 and is saved */
-export function getCoastalDistances(heights: ArrayLike<number>, neighbors: number[][], reach: number): Uint8Array {
+export function getCoastalDistances(heights: ArrayLike<number>, neighbors: Lists, reach: number): Uint8Array {
   const distances = new Uint8Array(heights.length);
   const limit = Math.ceil(reach) + 1;
   const queue: number[] = [];
   for (let cell = 0; cell < heights.length; cell++) {
-    if (heights[cell] >= 20 || !neighbors[cell].some(next => heights[next] >= 20)) continue;
+    if (heights[cell] >= 20 || !listOf(neighbors, cell).some(next => heights[next] >= 20)) continue;
     distances[cell] = 1;
     queue.push(cell);
   }
   for (let index = 0; index < queue.length; index++) {
     const cell = queue[index];
     if (distances[cell] >= limit) continue;
-    for (const next of neighbors[cell]) {
+    for (const next of listOf(neighbors, cell)) {
       if (heights[next] >= 20 || distances[next]) continue;
       distances[next] = distances[cell] + 1;
       queue.push(next);

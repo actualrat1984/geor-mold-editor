@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Point } from "@/types/global";
 import { rn } from "@/utils/number-utils";
 import { Lattice, MAX_JITTER, SAMPLINGS, type Sampling } from "./lattice";
+import { cellNeighbors, cellVertices, vertexPoint } from "./mesh";
 import { calculateVoronoi } from "./voronoi";
 
 const WIDTH = 1280;
@@ -106,8 +107,8 @@ describe("Lattice.placePoints", () => {
       const col = cellId % cellsX;
       if (row < 2 || col < 2 || row >= cellsY - 2 || col >= cellsX - 2) continue; // the map edge cuts lattices that don't tile it evenly
       const corners: Point[] = [];
-      for (const vertexId of cells.v[cellId]) {
-        const [x, y] = vertices.p[vertexId];
+      for (const vertexId of cellVertices(cells, cellId)) {
+        const [x, y] = vertexPoint(vertices, vertexId);
         if (!corners.some(([cx, cy]) => Math.hypot(cx - x, cy - y) < tolerance)) corners.push([x, y]);
       }
       expect(corners).toHaveLength(sides);
@@ -128,7 +129,7 @@ describe("Lattice.placePoints", () => {
     const { neighborDistance } = Lattice.getSteps(sampling, getSpacing(30000));
     let closest = Infinity;
     for (const cellId of cells.i) {
-      for (const neighborId of cells.c[cellId]) {
+      for (const neighborId of cellNeighbors(cells, cellId)) {
         const [x, y] = points[cellId];
         const [nx, ny] = points[neighborId];
         closest = Math.min(closest, Math.hypot(x - nx, y - ny));

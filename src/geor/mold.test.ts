@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellPoint, fromXY, toLists, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
 import { Rivers } from "@/model/physical/river-generator";
@@ -133,16 +134,17 @@ describe("Ge'or molds", () => {
       grid.cells.f = new Uint16Array(grid.points.length).fill(1);
       globalThis.pack = {} as typeof pack;
       Pack.generate();
-      const { h, p } = pack.cells;
+      const { h } = pack.cells;
+      const p = fromXY(pack.cells.xy);
       expect(p.every(([x], i) => h[i] >= 20 === x < 50)).toBe(true);
       const old = { width: 100, height: 100, pixels: [5050], shore: [5051], version: 2 };
       options.map.graph.detail = old;
       Pack.generate();
       expect(pack.cells.h.every(v => v >= 20)).toBe(true);
-      const legacy = pack.cells.p;
+      const legacy = fromXY(pack.cells.xy);
       options.map.graph.detail = { ...old, landRuns: detail.landRuns };
       Pack.generate();
-      expect(pack.cells.p).toEqual(legacy);
+      expect(fromXY(pack.cells.xy)).toEqual(legacy);
       expect(pack.cells.h.every(v => v >= 20)).toBe(true);
     } finally {
       Object.assign(globalThis, saved);
@@ -156,22 +158,22 @@ describe("Ge'or molds", () => {
       options.map.graph.detail = { width: 100, height: 100, pixels: [], landRuns: [], version: 3 };
       globalThis.pack = {
         cells: {
-          p: [
+          xy: toXY([
             [1, 1],
             [2, 1],
             [4, 1]
-          ],
+          ]),
           h: [25, 22, 10],
-          v: [[0], [1, 2, 3], [3, 2, 4]]
+          v: toLists([[0], [1, 2, 3], [3, 2, 4]])
         },
         vertices: {
-          p: [
+          xy: toXY([
             [0, 0],
             [1, 1],
             [3, 0],
             [3, 2],
             [4, 3]
-          ]
+          ])
         }
       } as unknown as typeof pack;
       expect(Rivers.getCourse([0, 1, 2]).points).toEqual([
@@ -179,7 +181,7 @@ describe("Ge'or molds", () => {
         [2, 1],
         [3, 1]
       ]);
-      expect(Rivers.getCourse([0, 1, 2], pack.cells.p).points).toEqual([
+      expect(Rivers.getCourse([0, 1, 2], fromXY(pack.cells.xy)).points).toEqual([
         [1, 1],
         [2, 1],
         [4, 1]
@@ -240,17 +242,17 @@ describe("Ge'or molds", () => {
       grid.cells.f = new Uint16Array(grid.points.length).fill(1);
       globalThis.pack = {} as typeof pack;
       Pack.generate();
-      const before = pack.cells.p;
+      const before = fromXY(pack.cells.xy);
       expect(pack.cells.h.filter(h => h >= 20)).toHaveLength(9);
       expect(pack.cells.h[Pack.findCell(50.5, 50.5)!]).toBe(20);
       expect(pack.cells.h[Pack.findCell(49.5, 50.5)!]).toBeLessThan(20);
       options.map.graph = JSON.parse(JSON.stringify(options.map.graph));
       Pack.generate();
-      expect(pack.cells.p).toEqual(before);
+      expect(fromXY(pack.cells.xy)).toEqual(before);
       // a map saved before version 2 keeps its pixel centres on the lattice
       options.map.graph.detail = { width: 100, height: 100, pixels: [5051], subpixels: [5050] };
       Pack.generate();
-      const island = pack.cells.p.filter((_, i) => pack.cells.h[i] >= 20);
+      const island = fromXY(pack.cells.xy).filter((_, i) => pack.cells.h[i] >= 20);
       expect(island.map(([x, y]) => [Math.round(x * 3 - 0.5), Math.round(y * 3 - 0.5)]).sort()).toEqual(
         [150, 151, 152].flatMap(x => [150, 151, 152].map(y => [x, y])).sort()
       );
@@ -273,6 +275,7 @@ describe("Ge'or molds", () => {
     expect(Molds.landSubdivision(oceanMold)).toBe(2);
     expect(Molds.landSubdivision({ ...oceanMold, land: new Uint8Array(5000).fill(1) })).toBe(2);
     expect(Molds.landSubdivision({ ...oceanMold, points: 300_000 })).toBe(3);
+    expect(Molds.landSubdivision({ ...oceanMold, points: 300_000, owners: new Uint16Array(5000) })).toBe(8);
 
     const prevGrid = globalThis.grid;
     const prevPack = globalThis.pack;
@@ -292,11 +295,22 @@ describe("Ge'or molds", () => {
 
       options.map.graph.landSubdivision = 2;
       Pack.generate();
-      const subdividedPointsA = pack.cells.p.map(([x, y]) => [x, y]);
+      const subdividedPointsA = fromXY(pack.cells.xy).map(([x, y]) => [x, y]);
       expect(subdividedPointsA.length).toBeGreaterThan(baseCount * 3); // 2×2 per land cell
 
       Pack.generate();
-      expect(pack.cells.p).toEqual(subdividedPointsA);
+      expect(fromXY(pack.cells.xy)).toEqual(subdividedPointsA);
+
+      // the 5M-cell planet: 8 × 8 distinct cells per land grid cell, inside it
+      options.map.graph.landSubdivision = 8;
+      Pack.generate();
+      const fine = fromXY(pack.cells.xy);
+      expect(new Set(fine.map(String)).size).toBe(fine.length);
+      const inner = grid.cells.i.find(i => !grid.cells.b[i])!;
+      const [gx, gy] = grid.points[inner];
+      const own = fine.filter((_, i) => pack.cells.g[i] === inner);
+      expect(own).toHaveLength(64);
+      for (const [x, y] of own) expect(Math.max(Math.abs(x - gx), Math.abs(y - gy))).toBeLessThan(grid.spacing * 0.55);
     } finally {
       globalThis.grid = prevGrid;
       globalThis.pack = prevPack;
@@ -319,7 +333,7 @@ describe("Ge'or molds", () => {
       Pack.generate();
       const n = pack.cells.i.length;
       pack.cells.f = new Uint16Array(n).fill(1);
-      pack.cells.state = new Uint16Array(n).map((_, i) => (pack.cells.p[i][0] < 100 ? 1 : 2));
+      pack.cells.state = new Uint16Array(n).map((_, i) => (cellPoint(pack.cells, i)[0] < 100 ? 1 : 2));
       pack.cells.province = new Uint16Array(n);
       pack.cells.burg = new Uint16Array(n);
       pack.cells.pop = new Float32Array(n).fill(1);
@@ -360,10 +374,10 @@ describe("Ge'or molds", () => {
       globalThis.pack = {
         cells: {
           i: [0, 1],
-          p: [
+          xy: toXY([
             [50, 50],
             [80, 50]
-          ],
+          ]),
           f: [1, 1],
           state: new Uint16Array([1, 2]),
           find: () => 0

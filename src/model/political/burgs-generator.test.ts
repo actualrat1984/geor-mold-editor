@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Routes } from "@/model/economy/routes-generator";
+import { toLists, toVertexCells, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Burg } from "./burgs-generator";
 import { Burgs } from "./burgs-generator";
@@ -30,32 +31,32 @@ const BASE_CELLS = {
   g: [0, 0, 0, 0, 0, 0], // grid-cell index for temperature lookup
   r: [0, 0, 0, 0, 0, 0], // no rivers on land cells
   fl: [0, 0, 0, 0, 0, 0], // no flux
-  p: [
+  xy: toXY([
     [0, 0],
     [0, 5],
     [10, 5],
     [0, 0],
     [5, 5],
     [20, 5]
-  ] as [number, number][],
-  v: [[], [0, 1], [2, 3], [], [], []] // cell 1 → vertices 0,1; cell 2 → vertices 2,3
+  ]),
+  v: toLists([[], [0, 1], [2, 3], [], [], []]) // cell 1 → vertices 0,1; cell 2 → vertices 2,3
 };
 
 const BASE_VERTICES = {
   // c[v] = cells that share vertex v
-  c: [
-    [1, 4],
-    [1, 4],
-    [2, 4],
-    [2, 4]
-  ],
-  // p[v] = [x, y] of vertex v
-  p: [
+  c: toVertexCells([
+    [1, 4, 99],
+    [1, 4, 99],
+    [2, 4, 99],
+    [2, 4, 99]
+  ]), // 99: a boundary point
+  // xy of vertex v
+  xy: toXY([
     [5, 0],
     [5, 10],
     [15, 0],
     [15, 10]
-  ] as [number, number][]
+  ])
 };
 
 function makeBurgs() {
@@ -168,7 +169,7 @@ describe("BurgsModule.assignPorts — open-lake port promotion", () => {
       g: [0, 0, 0, 0, 0, 0, 0],
       r: [0, 0, 0, 0, 0, 0, 0],
       fl: [0, 0, 0, 0, 0, 0, 0],
-      p: [
+      xy: toXY([
         [0, 0],
         [0, 5],
         [10, 5],
@@ -176,8 +177,8 @@ describe("BurgsModule.assignPorts — open-lake port promotion", () => {
         [5, 5],
         [20, 5],
         [30, 5]
-      ] as [number, number][],
-      v: [[], [0, 1], [2, 3], [], [], [], []]
+      ] as [number, number][]),
+      v: toLists([[], [0, 1], [2, 3], [], [], [], []])
     };
 
     globalThis.pack = {
@@ -258,28 +259,28 @@ describe("BurgsModule.assignPorts — open-lake port promotion", () => {
         g: [0, 0, 0, 0],
         r: [0, 0, 0, 0],
         fl: [0, 0, 0, 0],
-        p: [
+        xy: toXY([
           [0, 0],
           [5, 5],
           [15, 5],
           [10, 5]
-        ] as [number, number][],
-        v: [[], [0, 1], [2, 3], []]
+        ] as [number, number][]),
+        v: toLists([[], [0, 1], [2, 3], []])
       },
       features: [null, null, { i: 2, type: "ocean", cells: 5 }],
       vertices: {
-        c: [
+        c: toVertexCells([
           [1, 3],
           [1, 3],
           [2, 3],
           [2, 3]
-        ],
-        p: [
+        ]),
+        xy: toXY([
           [5, 0],
           [5, 10],
           [15, 0],
           [15, 10]
-        ] as [number, number][]
+        ] as [number, number][])
       },
       rivers: []
     } as any;
@@ -304,28 +305,28 @@ describe("BurgsModule.assignPorts — open-lake port promotion", () => {
         g: [0, 0, 0, 0],
         r: [0, 0, 0, 0],
         fl: [0, 0, 0, 0],
-        p: [
+        xy: toXY([
           [0, 0],
           [5, 5],
           [15, 5],
           [10, 5]
-        ] as [number, number][],
-        v: [[], [0, 1], [2, 3], []]
+        ] as [number, number][]),
+        v: toLists([[], [0, 1], [2, 3], []])
       },
       features: [null, null, { i: 2, type: "ocean", cells: 5 }],
       vertices: {
-        c: [
+        c: toVertexCells([
           [1, 3],
           [1, 3],
           [2, 3],
           [2, 3]
-        ],
-        p: [
+        ]),
+        xy: toXY([
           [5, 0],
           [5, 10],
           [15, 0],
           [15, 10]
-        ] as [number, number][]
+        ] as [number, number][])
       },
       rivers: []
     } as any;
@@ -359,14 +360,14 @@ describe("BurgsModule.assignPorts — river-bank shift", () => {
         g: [0, 0],
         haven: [0, 0],
         harbor: [0, 0],
-        v: [[], []],
-        p: [
+        v: toLists([[], []]),
+        xy: toXY([
           [0, 0],
           [5, 5]
-        ] as [number, number][]
+        ] as [number, number][])
       },
       features: [null],
-      vertices: { c: [], p: [] },
+      vertices: { c: toVertexCells([]), xy: toXY([]) },
       rivers: [{ i: 10, cells: [1] }] // single cell → no tangent
     } as any;
 
@@ -389,16 +390,16 @@ describe("BurgsModule.assignPorts — river-bank shift", () => {
         g: [0, 0, 0, 0],
         haven: [0, 0, 0, 0],
         harbor: [0, 0, 0, 0],
-        v: [[], [], [], []],
-        p: [
+        v: toLists([[], [], [], []]),
+        xy: toXY([
           [0, 0],
           [10, 0],
           [10, 10],
           [10.4, 10]
-        ] as [number, number][]
+        ] as [number, number][])
       },
       features: [null],
-      vertices: { c: [], p: [] },
+      vertices: { c: toVertexCells([]), xy: toXY([]) },
       rivers: [{ i: 10, cells: [1, 2], widthFactor: 5, sourceWidth: 0 }]
     } as any;
 
@@ -557,13 +558,13 @@ describe("BurgsModule.getPreview — Watabou river and coast", () => {
         f: [0, 0, 0, 1, 0],
         g: [0, 0, 0, 0, 0],
         conf: [0, 0, 0, 0, 0],
-        p: [
+        xy: toXY([
           [0, 0],
           [0, 0],
           [1, 0],
           [1, 1],
           [2, 0]
-        ]
+        ])
       },
       features: [{ cells: 4 }],
       rivers: [{ i: 5, mouth: 2 }]

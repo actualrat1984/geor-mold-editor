@@ -314,7 +314,7 @@ export const mapSchema = z.strictObject({
         version: z.number().int().min(1).max(3).optional()
       })
       .optional(),
-    landSubdivision: z.number().int().min(1).max(3).optional(),
+    landSubdivision: z.number().int().min(1).max(8).optional(), // Ge'or: above 3 only the 5M-cell planet
     refine: z
       .array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number().int().min(2).max(160)]))
       .optional(),

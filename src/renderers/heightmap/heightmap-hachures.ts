@@ -1,12 +1,13 @@
 import Alea from "alea";
+import { type Lists, listCount, listOf } from "@/model/graph/mesh";
 import type { Point } from "@/types/global";
 import { getHeightContourChains } from "./heightmap-contours";
 
 interface HachureParams {
   points: Point[]; // cell centers, then the boundary pseudo-points
   heights: ArrayLike<number>; // one per point
-  neighbors: number[][]; // one per cell: the boundary points have none
-  triangles: number[][];
+  neighbors: Lists; // one per cell: the boundary points have none
+  triangles: Uint32Array; // three points per triangle
   spacing: number;
   findCell: (x: number, y: number) => number; // -1 off the map
   inBand: (height: number) => boolean; // land or ocean cells
@@ -34,16 +35,16 @@ const MAX_LEVEL_DENSITY = 0.9; // leave small breaks even on the strongest ridge
 const LEVEL_POWER = 1.7; // favor upper slopes where the reference map concentrates hachures
 
 /** least-squares plane gradient (dh/dx, dh/dy) at every cell, flattened as [gx0, gy0, gx1, gy1, ...] */
-export function getSlopeGradients(points: Point[], heights: ArrayLike<number>, neighbors: number[][]): Float64Array {
-  const gradients = new Float64Array(neighbors.length * 2);
-  for (let i = 0; i < neighbors.length; i++) {
+export function getSlopeGradients(points: Point[], heights: ArrayLike<number>, neighbors: Lists): Float64Array {
+  const gradients = new Float64Array(listCount(neighbors) * 2);
+  for (let i = 0; i < listCount(neighbors); i++) {
     const [x, y] = points[i];
     let sxx = 0;
     let syy = 0;
     let sxy = 0;
     let sxh = 0;
     let syh = 0;
-    for (const n of neighbors[i]) {
+    for (const n of listOf(neighbors, i)) {
       const dx = points[n][0] - x;
       const dy = points[n][1] - y;
       const dh = heights[n] - heights[i];
@@ -87,7 +88,7 @@ export function getHachures(params: HachureParams): string {
     let sum = 1 / (0.01 + (points[cell][0] - x) ** 2 + (points[cell][1] - y) ** 2);
     gx = gradients[cell * 2] * sum;
     gy = gradients[cell * 2 + 1] * sum;
-    for (const j of neighbors[cell]) {
+    for (const j of listOf(neighbors, cell)) {
       const w = 1 / (0.01 + (points[j][0] - x) ** 2 + (points[j][1] - y) ** 2);
       gx += gradients[j * 2] * w;
       gy += gradients[j * 2 + 1] * w;

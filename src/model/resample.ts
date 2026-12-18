@@ -2,6 +2,7 @@ import { mean, quadtree } from "d3";
 import { getPointsNumber } from "@/data/graph-density";
 import { Measurers } from "@/model/annotations/measurers-generator";
 import { Grid } from "@/model/graph/grid-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { MapRestoration } from "@/model/map-restoration";
 import { Coordinates } from "@/model/physical/coordinates";
@@ -23,7 +24,7 @@ interface ResamplerProcessOptions {
 class Resampler {
   private smoothHeightmap() {
     grid.cells.h.forEach((height: number, newGridCell: number) => {
-      const heights = [height, ...grid.cells.c[newGridCell].map((c: number) => grid.cells.h[c])];
+      const heights = [height, ...cellNeighbors(grid.cells, newGridCell).map((c: number) => grid.cells.h[c])];
       const meanHeight = mean(heights) as number;
       grid.cells.h[newGridCell] = isWater(newGridCell, grid) ? Math.min(meanHeight, 19) : Math.max(meanHeight, 20);
     });
@@ -40,20 +41,26 @@ class Resampler {
     grid.cells.temp = new Int8Array(grid.points.length);
     grid.cells.prec = new Uint8Array(grid.points.length);
 
-    const entries = parentPack.cells.p.map(([x, y], i) => [x, y, i]);
-    const parentPackQ = quadtree(entries);
-    const parentWaterQ = quadtree(entries.filter(([, , i]) => isWater(parentPack.cells.g[i], parentGrid)));
+    const { xy } = parentPack.cells;
+    const entries = Array.from({ length: xy.length >> 1 }, (_, i) => i);
+    const indexTree = (ids: number[]) =>
+      quadtree<number>()
+        .x(i => xy[2 * i])
+        .y(i => xy[2 * i + 1])
+        .addAll(ids);
+    const parentPackQ = indexTree(entries);
+    const parentWaterQ = indexTree(entries.filter(i => isWater(parentPack.cells.g[i], parentGrid)));
     const { width, height } = parentExtent;
 
     grid.points.forEach(([x, y]: [number, number], newGridCell: number) => {
       const [parentX, parentY] = inverse(x, y);
-      const parentPackCell = parentPackQ.find(parentX, parentY, Infinity)?.[2];
+      const parentPackCell = parentPackQ.find(parentX, parentY, Infinity);
       if (parentPackCell === undefined) return;
       const parentGridCell = parentPack.cells.g[parentPackCell];
 
       // beyond the old map is open sea, never land stretched from its edge
       const outside = parentX < 0 || parentX > width || parentY < 0 || parentY > height;
-      const waterCell = outside ? parentWaterQ.find(parentX, parentY, Infinity)?.[2] : undefined;
+      const waterCell = outside ? parentWaterQ.find(parentX, parentY, Infinity) : undefined;
       const depth = waterCell === undefined ? SEA_LEVEL - 1 : parentGrid.cells.h[parentPack.cells.g[waterCell]];
       grid.cells.h[newGridCell] = outside ? depth : parentGrid.cells.h[parentGridCell];
       grid.cells.temp[newGridCell] = parentGrid.cells.temp[parentGridCell];

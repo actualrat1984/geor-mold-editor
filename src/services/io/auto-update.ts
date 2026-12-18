@@ -14,6 +14,7 @@ import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
 import { PROVISION_NEED } from "@/model/economy/state-orders";
 import type { GraphOverrides } from "@/model/graph/graph-override";
+import { cellNeighbors, vertexCount, vertexNeighbors, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { CustomIcons, Icons, IMAGE_FRAME } from "@/model/icons";
@@ -529,7 +530,9 @@ async function migrateLegacyMap(mapVersion: string, data: string[], svg: LegacyS
 
       f.flux = f.flux || f.cells * 3;
       f.temp = grid.cells.temp[pack.cells.g[f.firstCell]];
-      const heights = pack.cells.c[f.firstCell].map(c => pack.cells.h[c]).filter(h => h >= 20);
+      const heights = cellNeighbors(pack.cells, f.firstCell)
+        .map(c => pack.cells.h[c])
+        .filter(h => h >= 20);
       f.height = f.height || min(heights) || 0;
       const height = (f.height - 18) ** options.map.units.height.exponent;
       const evaporation = ((700 * (f.temp + 0.006 * height)) / 50 + 75) / (80 - f.temp);
@@ -1665,9 +1668,8 @@ async function migrateLegacyMap(mapVersion: string, data: string[], svg: LegacyS
       if (!chains.length) return null; // no area layer was drawn, there is nothing to recover from
 
       const vertexByPoint = new Map<string, number>();
-      pack.vertices.p.forEach((point, vertexId) => {
-        vertexByPoint.set(String(point), vertexId);
-      });
+      for (let vertexId = 0; vertexId < vertexCount(pack.vertices); vertexId++)
+        vertexByPoint.set(String(vertexPoint(pack.vertices, vertexId)), vertexId);
 
       const moved: Record<number, [Point, Point]> = {};
       let points = 0;
@@ -1709,19 +1711,21 @@ async function migrateLegacyMap(mapVersion: string, data: string[], svg: LegacyS
           if (prev === null || next === null) continue;
 
           // the moved point is the vertex connecting its neighbors in the chain, and it's not there itself
-          const candidates = vertices.v[prev].filter(
-            vertexId => vertices.v[next].includes(vertexId) && !inChain.has(String(vertices.p[vertexId]))
+          const candidates = vertexNeighbors(vertices, prev).filter(
+            vertexId =>
+              vertexNeighbors(vertices, next).includes(vertexId) &&
+              !inChain.has(String(vertexPoint(vertices, vertexId)))
           );
           if (!candidates.length) continue;
 
           const point = chain[index].split(",").map(Number) as Point;
           const vertexId = candidates.sort(
-            (a, b) => distance(vertices.p[a], point) - distance(vertices.p[b], point)
+            (a, b) => distance(vertexPoint(vertices, a), point) - distance(vertexPoint(vertices, b), point)
           )[0];
 
           ids[index] = vertexId;
           inChain.add(chain[index]);
-          moved[vertexId] = [vertices.p[vertexId], point];
+          moved[vertexId] = [vertexPoint(vertices, vertexId), point];
           resolved = true;
         }
       }

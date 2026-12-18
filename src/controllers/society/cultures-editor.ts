@@ -4,6 +4,7 @@ import { offerNamesIn } from "@/controllers/society/named-places";
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { DEFAULT_DEVELOPMENT } from "@/data/development";
 import { CULTURE_TYPE_LABELS, SHIELD_LABELS } from "@/data/id-labels";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
@@ -911,8 +912,8 @@ function drawCultureCenters(): void {
     .attr("data-id", d => d.i)
     .attr("r", "4em")
     .attr("fill", d => d.color ?? null)
-    .attr("cx", d => pack.cells.p[d.center!][0])
-    .attr("cy", d => pack.cells.p[d.center!][1])
+    .attr("cx", d => cellPoint(pack.cells, d.center!)[0])
+    .attr("cy", d => cellPoint(pack.cells, d.center!)[1])
     .attr("data-tip", tooltip)
     .on("mouseenter", (event: MouseEvent, d) => {
       ensureEl("culturesBody").querySelector(`div[data-id='${d.i}']`)?.classList.add("selected");

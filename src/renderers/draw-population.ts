@@ -1,4 +1,5 @@
 import { easeSinIn, extent, hsl, select, transition } from "d3";
+import { cellPoint } from "@/model/graph/mesh";
 import { getCellPopulation } from "@/model/units";
 import type { Layer } from "@/renderers/layer";
 import { log } from "@/utils/logger";
@@ -22,7 +23,7 @@ function drawBars(layer: Layer): void {
 
   const rural: Bar[] = Array.from(cells.i as ArrayLike<number>)
     .filter(i => cells.pop[i] > 0)
-    .map(i => [cells.p[i][0], cells.p[i][1], cells.p[i][1] - (cells.pop[i] / 5) * modifier]);
+    .map(i => [cellPoint(cells, i)[0], cellPoint(cells, i)[1], cellPoint(cells, i)[1] - (cells.pop[i] / 5) * modifier]);
   appendBars(layer.getChild("rural"), rural, show, 0);
 
   const urban: Bar[] = burgs

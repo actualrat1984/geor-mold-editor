@@ -1,3 +1,4 @@
+import { cellPoint } from "@/model/graph/mesh";
 import type { Point } from "@/model/graph/voronoi";
 import { FlatQueue } from "@/utils/flat-queue";
 
@@ -126,7 +127,7 @@ export class TradeRoutesModule {
   getCellPoint(cellId: number): Point {
     const burgId = pack.cells.burg[cellId];
     const burg = burgId ? pack.burgs[burgId] : null;
-    return burg ? [burg.x, burg.y] : pack.cells.p[cellId];
+    return burg ? [burg.x, burg.y] : cellPoint(pack.cells, cellId);
   }
 }
 

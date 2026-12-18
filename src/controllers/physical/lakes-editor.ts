@@ -1,6 +1,7 @@
 import { mean, min, polygonLength, type Selection, select } from "d3";
 import { Controllers } from "@/controllers";
 import { FEATURE_SUBTYPE_LABELS } from "@/data/id-labels";
+import { vertexPoint } from "@/model/graph/mesh";
 import { type Feature, Features, LAKE_SUBTYPES } from "@/model/physical/features-generator";
 import { Styles } from "@/model/styles/styles";
 import { Tags } from "@/model/tags";
@@ -141,7 +142,7 @@ function updateLakeValues(): void {
   ensureEl<HTMLInputElement>("lakeTags").value = Tags.format(l.tags);
   ensureEl("lakeArea").textContent = `${si(getArea(l.area))} ${getAreaUnit()}`;
 
-  const length = polygonLength(l.vertices.map(v => vertices.p[v] as [number, number]));
+  const length = polygonLength(l.vertices.map(v => vertexPoint(vertices, v) as [number, number]));
   ensureEl("lakeShoreLength").textContent =
     `${si(length * options.map.units.distance.scale)} ${options.map.units.distance.unit}`;
 

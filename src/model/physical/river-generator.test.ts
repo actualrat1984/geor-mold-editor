@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { toXY } from "@/model/graph/mesh";
 import { MIN_NAVIGABLE_FLUX, Rivers } from "./river-generator";
 
 describe("RiverModule helpers", () => {
@@ -186,7 +187,7 @@ describe("locked rivers", () => {
     globalThis.pack = {
       cells: {
         i: heights.map((_, i) => i),
-        p: heights.map((_, i) => [i * 10, 10]),
+        xy: toXY(heights.map((_, i) => [i * 10, 10])),
         h: Uint8Array.from(heights),
         f: Uint16Array.from(heights.map(h => (h < 20 ? 2 : 1))),
         fl: Uint16Array.from([1, 1, 1, 1, 9, 9, 9, 9, 4, 4, 4, 0]),

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Accounts } from "@/model/economy/accounts";
 import { DEAL_KINDS, Deals } from "@/model/economy/deals";
 import { Output } from "@/model/economy/output";
+import { toLists } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { noFinance, States } from "@/model/political/states-generator";
@@ -43,7 +44,7 @@ beforeEach(() => {
 
 describe("Output.getWorkingCell", () => {
   it("gives a water cell to a shore cell of its market, land to itself", () => {
-    pack.cells = { h: [30, 30, 10, 30], c: [[], [], [0, 1, 3], []], market: [1, 2, 2, 2] } as any;
+    pack.cells = { h: [30, 30, 10, 30], c: toLists([[], [], [0, 1, 3], []]), market: [1, 2, 2, 2] } as any;
     expect(Output.getWorkingCell(0)).toBe(0);
     expect(Output.getWorkingCell(2)).toBe(1);
   });

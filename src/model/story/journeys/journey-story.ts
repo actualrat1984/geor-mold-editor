@@ -18,6 +18,7 @@ import {
   UNKNOWN_WILD,
   UPLAND_TERMS
 } from "@/data/journey-lore";
+import { cellPoint } from "@/model/graph/mesh";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Names } from "@/model/society/names/names-generator";
 import type { Transport, TransportDomain } from "@/model/story/journeys/transports-generator";
@@ -405,7 +406,7 @@ function makeTravel(leg: PlannedLeg, slice: PathSlice, name: string): JourneySeg
 }
 
 function makeStay(stayType: Transport, cellId: number, name: string, duration: number): JourneySegment {
-  const [x, y] = pack.cells.p[cellId];
+  const [x, y] = cellPoint(pack.cells, cellId);
   return {
     i: 0,
     name,

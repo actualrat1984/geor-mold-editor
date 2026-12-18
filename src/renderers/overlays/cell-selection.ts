@@ -1,6 +1,7 @@
 // The Heightmap Move tool's selection on #debug: border, marquee and the floating copy being dragged
 
 import { Grid } from "@/model/graph/grid-generator";
+import { cellVertices, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { Layers } from "@/renderers/layers";
 import type { Point } from "@/types/global";
 import { addStyle } from "@/utils/node-utils";
@@ -43,18 +44,18 @@ function createOutline(d: string): DocumentFragment {
 /** the edges between selected and unselected cells */
 function getBorderPath(cells: number[]): string {
   const selected = new Set(cells);
-  const { v: cellVertices } = grid.cells;
-  const { p, c: vertexCells } = grid.vertices;
   const segments: string[] = [];
 
   for (const cell of cells) {
-    const vertices = cellVertices[cell];
+    const vertices = cellVertices(grid.cells, cell);
     for (let i = 0; i < vertices.length; i++) {
       const a = vertices[i];
       const b = vertices[(i + 1) % vertices.length];
-      const across = vertexCells[a].find(other => other !== cell && vertexCells[b].includes(other));
+      const across = vertexCells(grid.vertices, a).find(
+        other => other !== cell && vertexCells(grid.vertices, b).includes(other)
+      );
       if (across !== undefined && selected.has(across)) continue;
-      segments.push(`M${p[a]}L${p[b]}`);
+      segments.push(`M${vertexPoint(grid.vertices, a)}L${vertexPoint(grid.vertices, b)}`);
     }
   }
   return segments.join("");

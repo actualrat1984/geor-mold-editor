@@ -43,6 +43,7 @@ import { DEAL_KINDS, Deals } from "@/model/economy/deals";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellNeighbors, cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -899,7 +900,7 @@ class MarkersModule {
       return [x, y];
     }
 
-    return cells.p[cell];
+    return cellPoint(cells, cell);
   }
 
   private listVolcanoes({ cells }: PackedGraph) {
@@ -913,7 +914,7 @@ class MarkersModule {
     const name = P(0.3) ? `Mount ${proper}` : P(0.7) ? `${proper} Volcano` : proper;
     const status = P(0.6) ? "Dormant" : P(0.4) ? "Active" : "Erupting";
     marker.name = name;
-    marker.note = `${status} volcano. Height: ${getFriendlyHeight(cells.p[cell], pack, grid)}.`;
+    marker.note = `${status} volcano. Height: ${getFriendlyHeight(cellPoint(cells, cell), pack, grid)}.`;
   }
 
   private listHotSprings({ cells }: PackedGraph) {
@@ -1075,7 +1076,10 @@ class MarkersModule {
 
   private listLighthouses({ cells }: PackedGraph) {
     return cells.i.filter(
-      i => !this.occupied[i] && cells.harbor[i] > 6 && cells.c[i].some(c => cells.h[c] < 20 && Routes.isConnected(c))
+      i =>
+        !this.occupied[i] &&
+        cells.harbor[i] > 6 &&
+        cellNeighbors(cells, i).some(c => cells.h[c] < 20 && Routes.isConnected(c))
     );
   }
 
@@ -1089,7 +1093,11 @@ class MarkersModule {
 
   private listWaterfalls({ cells }: PackedGraph) {
     return cells.i.filter(
-      i => cells.r[i] && !this.occupied[i] && cells.h[i] >= 50 && cells.c[i].some(c => cells.h[c] < 40 && cells.r[c])
+      i =>
+        cells.r[i] &&
+        !this.occupied[i] &&
+        cells.h[i] >= 50 &&
+        cellNeighbors(cells, i).some(c => cells.h[c] < 40 && cells.r[c])
     );
   }
 
@@ -1194,18 +1202,24 @@ class MarkersModule {
       i =>
         !this.occupied[i] &&
         cells.h[i] >= 70 &&
-        cells.c[i].some(c => cells.culture[c]) &&
-        cells.c[i].every(c => cells.h[c] < 60)
+        cellNeighbors(cells, i).some(c => cells.culture[c]) &&
+        cellNeighbors(cells, i).every(c => cells.h[c] < 60)
     );
   }
 
   private addSacredMountain(marker: Marker, cell: number) {
     const { cells, religions } = pack;
 
-    const culture = cells.c[cell].map(c => cells.culture[c]).find(c => c)!;
-    const religion = cells.religion[cell] || cells.c[cell].map(c => cells.religion[c]).find(r => r);
+    const culture = cellNeighbors(cells, cell)
+      .map(c => cells.culture[c])
+      .find(c => c)!;
+    const religion =
+      cells.religion[cell] ||
+      cellNeighbors(cells, cell)
+        .map(c => cells.religion[c])
+        .find(r => r);
     const name = `${Names.getCulture(culture)} Mountain`;
-    const height = getFriendlyHeight(cells.p[cell], pack, grid);
+    const height = getFriendlyHeight(cellPoint(cells, cell), pack, grid);
     const sacredTo = religion ? ` of ${religions[religion].name}` : "";
     const legend = `A sacred mountain${sacredTo}. Height: ${height}.`;
     marker.name = name;

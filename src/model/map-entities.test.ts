@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
+import { toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { MapEntities } from "./map-entities";
 
@@ -113,11 +114,11 @@ describe("shared entity geometry and context", () => {
     pack.cells = {
       i: new Uint16Array([0, 1, 2]),
       state: new Uint16Array([1, 0, 1]),
-      p: [
+      xy: toXY([
         [10, 20],
         [30, 40],
         [50, 60]
-      ]
+      ])
     } as unknown as typeof pack.cells;
     const ref = { type: "state", id: 1 } as const;
     expect(MapEntities.getPosition(ref)).toEqual([100, 200]);
@@ -163,10 +164,10 @@ describe("shared entity geometry and context", () => {
   it("keeps only entities with a place on the map or an editor when asked for located ones", () => {
     pack.cells = {
       i: [0, 1],
-      p: [
+      xy: toXY([
         [10, 20],
         [30, 40]
-      ],
+      ]),
       state: new Uint16Array([1, 1])
     } as unknown as typeof pack.cells;
     pack.states = [{ i: 0 }, { i: 1, name: "Placed" }, { i: 2, name: "Landless" }] as typeof pack.states;
@@ -206,10 +207,10 @@ describe("shared entity geometry and context", () => {
 
   it("filters invalid geometry and gives non-spatial goods no points", () => {
     pack.cells = {
-      p: [
+      xy: toXY([
         [10, 20],
         [NaN, 5]
-      ]
+      ])
     } as unknown as typeof pack.cells;
     pack.rivers[1].cells = [0, 1, -1];
     expect(MapEntities.getPoints({ type: "river", id: 1 })).toEqual([[10, 20]]);
@@ -324,10 +325,10 @@ describe("records", () => {
     Object.assign(pack, {
       cells: {
         i: [0, 1],
-        p: [
+        xy: toXY([
           [0, 0],
           [10, 20]
-        ],
+        ]),
         biome: [0, 1]
       },
       biomes: [

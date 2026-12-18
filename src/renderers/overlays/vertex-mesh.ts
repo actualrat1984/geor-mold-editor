@@ -1,5 +1,6 @@
 // The cell structure under a vertex brush, drawn on #debug while the tool is active
 
+import { vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Layers } from "@/renderers/layers";
 import { unique } from "@/utils/array-utils";
@@ -16,11 +17,13 @@ const getGroup = (): SVGGElement => {
 /** Show the given vertices and the cells they shape */
 export function drawMesh(vertexIds: number[]): void {
   const { cells, vertices } = pack;
-  const cellIds = unique(vertexIds.flatMap(id => vertices.c[id])).filter(id => id >= 0 && id < cells.i.length);
+  const cellIds = unique(vertexIds.flatMap(id => vertexCells(vertices, id))).filter(
+    id => id >= 0 && id < cells.i.length
+  );
 
   const polygons = cellIds.map(id => `<polygon points="${Pack.getPolygon(id)}"></polygon>`);
   const circles = vertexIds.map(id => {
-    const [x, y] = vertices.p[id];
+    const [x, y] = vertexPoint(vertices, id);
     return `<circle cx="${x}" cy="${y}"></circle>`;
   });
   getGroup().innerHTML = /* html */ `

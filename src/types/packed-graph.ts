@@ -1,6 +1,7 @@
 import type { AddedLabel } from "@/model/annotations/added-labels";
 import type { Measurer } from "@/model/annotations/measurers-generator";
 import type { Route } from "@/model/economy/routes-generator";
+import type { Lists, MeshVertices } from "@/model/graph/mesh";
 import type { Biome } from "@/model/physical/biomes-generator";
 import type { Feature } from "@/model/physical/features-generator";
 import type { Ice } from "@/model/physical/ice-generator";
@@ -23,10 +24,10 @@ export type TypedArray = Uint8Array | Uint16Array | Uint32Array | Int8Array | In
 export interface PackedGraph {
   cells: {
     i: number[]; // cell indices
-    c: number[][]; // neighboring cells
-    v: number[][]; // neighboring vertices
-    p: [number, number][]; // cell polygon points
-    b: boolean[]; // cell is on border
+    c: Lists; // neighboring cells, see `cellNeighbors`
+    v: Lists; // polygon vertices, see `cellVertices`
+    xy: Float64Array; // cell sites, see `cellPoint`
+    b: Uint8Array; // cell is on border
     h: TypedArray; // cell heights
     t: TypedArray; // cell terrain types
     r: TypedArray; // river id passing through cell
@@ -51,14 +52,7 @@ export interface PackedGraph {
     development: Uint8Array; // technological development, 1–100; 0 where nobody lives
     routes: Record<number, Record<number, number>>;
   };
-  vertices: {
-    i: number[]; // vertex indices
-    c: [number, number, number][]; // neighboring cells
-    v: number[][]; // neighboring vertices
-    x: number[]; // x coordinates
-    y: number[]; // y coordinates
-    p: [number, number][]; // vertex points
-  };
+  vertices: MeshVertices; // see `vertexPoint`, `vertexCells`, `vertexNeighbors`
   rivers: River[];
   relief: ReliefIcon[];
   biomes: Biome[];

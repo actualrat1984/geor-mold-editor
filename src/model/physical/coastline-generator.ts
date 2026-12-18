@@ -1,4 +1,5 @@
 import Alea from "alea";
+import { vertexPoint } from "@/model/graph/mesh";
 import { Options } from "@/model/options/options-model";
 import type { Point } from "@/types/global";
 import { clipPoly } from "@/utils/common-utils";
@@ -83,7 +84,7 @@ class CoastlineGenerator {
 
   /** The polygon a feature's coastline is built from: its vertices, simplified and clipped to the map */
   getFeatureOutline(feature: Feature): Point[] {
-    const points = feature.vertices.map(vertex => pack.vertices.p[vertex]);
+    const points = feature.vertices.map(vertex => vertexPoint(pack.vertices, vertex));
     if (points.some(point => point === undefined)) {
       log.error("Undefined point in getFeatureOutline");
       return [];
@@ -116,7 +117,7 @@ class CoastlineGenerator {
   getFeaturePath(feature: Feature): string {
     // The atlas already supplies detailed shores. Draw the same vertices as the adjacent state fills.
     if (options.map.graph.detail) {
-      const points = feature.vertices.map(v => pack.vertices.p[v]);
+      const points = feature.vertices.map(v => vertexPoint(pack.vertices, v));
       return points.length < 3 ? "" : `M${points.join("L")}Z`;
     }
     const outline = this.getFeatureOutline(feature);

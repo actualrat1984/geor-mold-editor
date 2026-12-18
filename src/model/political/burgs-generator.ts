@@ -2,6 +2,7 @@ import { bisectLeft, quadtree } from "d3";
 import { CULTURE_TYPES, type CultureType, DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
 import type { Label } from "@/model/annotations/labels-generator";
 import { Routes } from "@/model/economy/routes-generator";
+import { cellPoint, cellVertices, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
@@ -113,7 +114,7 @@ class BurgModule {
 
       for (let i = 0; burgs.length <= capitalsNumber; i++) {
         const cell = sorted[i];
-        const [x, y] = cells.p[cell];
+        const [x, y] = cellPoint(cells, cell);
 
         if (burgsQuadtree.find(x, y, spacing) === undefined) {
           burgs.push({ cell, x, y, i: burgs.length });
@@ -153,7 +154,7 @@ class BurgModule {
         for (let i = 0; added < burgsNumber && i < sorted.length; i++) {
           if (cells.burg[sorted[i]]) continue;
           const cell = sorted[i];
-          const [x, y] = cells.p[cell];
+          const [x, y] = cellPoint(cells, cell);
 
           const minSpacing = spacing * gauss(1, 0.3, 0.2, 2, 2); // randomize to make placement not uniform
           if (burgsQuadtree.find(x, y, minSpacing) !== undefined) continue; // to close to existing burg
@@ -342,12 +343,12 @@ class BurgModule {
 
   private getCloseToEdgePoint(cell1: number, cell2: number): [number, number] {
     const { cells, vertices } = pack;
-    const [x0, y0] = cells.p[cell1];
-    const commonVertices = cells.v[cell1].filter((vertex: number) =>
-      vertices.c[vertex].some((c: number) => c === cell2)
+    const [x0, y0] = cellPoint(cells, cell1);
+    const commonVertices = cellVertices(cells, cell1).filter((vertex: number) =>
+      vertexCells(vertices, vertex).some((c: number) => c === cell2)
     );
-    const [x1, y1] = vertices.p[commonVertices[0]];
-    const [x2, y2] = vertices.p[commonVertices[1]];
+    const [x1, y1] = vertexPoint(vertices, commonVertices[0]);
+    const [x2, y2] = vertexPoint(vertices, commonVertices[1]);
     const xEdge = (x1 + x2) / 2;
     const yEdge = (y1 + y2) / 2;
     return [rn(x0 + 0.95 * (xEdge - x0), 2), rn(y0 + 0.95 * (yEdge - y0), 2)];
@@ -356,7 +357,7 @@ class BurgModule {
   // Move a river burg from the centreline onto the river-land edge, as far as its cell allows
   private shiftTowardsRiverBank(cellId: number, riversById: Map<number, River>): Point {
     const { cells } = pack;
-    const [x, y] = cells.p[cellId];
+    const [x, y] = cellPoint(cells, cellId);
     const river = riversById.get(cells.r[cellId]);
     const crossing = river && Rivers.getCrossing(river, cellId);
     if (!crossing) {
@@ -394,7 +395,7 @@ class BurgModule {
 
   // a shift past the edge of a tiny cell would put the burg in its neighbor: it stays at the centre then
   private withinCell(cellId: number, point: Point): Point {
-    const [x, y] = pack.cells.p[cellId];
+    const [x, y] = cellPoint(pack.cells, cellId);
     return Pack.findCell(...point) === cellId ? point : [x, y];
   }
 
@@ -646,8 +647,8 @@ class BurgModule {
       if (!coast) return null;
 
       // calculate see direction: 0 = east, 0.5 = north, 1 = west, 1.5 = south
-      const [x1, y1] = cells.p[cell];
-      const [x2, y2] = cells.p[cells.haven[cell]];
+      const [x1, y1] = cellPoint(cells, cell);
+      const [x2, y2] = cellPoint(cells, cells.haven[cell]);
       const deg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
 
       if (deg <= 0) return rn(normalize(Math.abs(deg), 0, 180), 2);
@@ -887,7 +888,7 @@ class BurgModule {
     for (let index = 0; index < sorted.length && newBurgs.length < burgsCount; index++) {
       const id = newBurgs.length;
       const cell = sorted[index];
-      const [x, y] = cells.p[cell];
+      const [x, y] = cellPoint(cells, cell);
       const minDistance = spacing * gauss(1, 0.3, 0.2, 2, 2);
       if (cells.burg[cell] || burgsTree.find(x, y, minDistance) !== undefined) continue; // a locked one can stand here
 
@@ -913,7 +914,7 @@ class BurgModule {
       .filter(state => state.i && !state.removed && !state.capital)
       .forEach(state => {
         // a kept burg already on the center becomes the capital
-        const burgId = cells.burg[state.center] || this.add(...cells.p[state.center]);
+        const burgId = cells.burg[state.center] || this.add(...cellPoint(cells, state.center));
         state.capital = burgId;
         state.center = pack.burgs[burgId].cell;
         const burg = pack.burgs[burgId];

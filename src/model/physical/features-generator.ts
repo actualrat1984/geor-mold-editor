@@ -1,5 +1,6 @@
 import Alea from "alea";
 import { polygonArea } from "d3";
+import { cellPoint, cellVertices, type Lists, listOf, vertexCells, vertexPoint } from "@/model/graph/mesh";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
 import type { Meaning, Named } from "@/types/names";
 import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
@@ -78,19 +79,21 @@ class FeatureModule {
     limit = TYPED_ARRAY_MAX.INT8
   }: {
     distanceField: Int8Array;
-    neighbors: number[][];
+    neighbors: Lists;
     start: number;
     increment: number;
     limit?: number;
   }) {
     let frontier: number[] = [];
-    for (let cellId = 0; cellId < neighbors.length; cellId++)
+    const { offsets, values } = neighbors;
+    for (let cellId = 0; cellId < offsets.length - 1; cellId++)
       if (distanceField[cellId] === start - increment) frontier.push(cellId);
 
     for (let distance = start; frontier.length && distance !== limit; distance += increment) {
       const marked: number[] = [];
       for (const cellId of frontier) {
-        for (const neighborId of neighbors[cellId]) {
+        for (let k = offsets[cellId]; k < offsets[cellId + 1]; k++) {
+          const neighborId = values[k];
           if (distanceField[neighborId] !== this.UNMARKED) continue;
           distanceField[neighborId] = distance;
           marked.push(neighborId);
@@ -124,7 +127,8 @@ class FeatureModule {
         const cellId = queue.pop() as number;
         if (!border && borderCells[cellId]) border = true;
 
-        for (const neighborId of neighbors[cellId]) {
+        for (let k = neighbors.offsets[cellId]; k < neighbors.offsets[cellId + 1]; k++) {
+          const neighborId = neighbors.values[k];
           const isNeibLand = heights[neighborId] >= 20;
 
           if (land === isNeibLand && featureIds[neighborId] === this.UNMARKED) {
@@ -161,8 +165,10 @@ class FeatureModule {
    */
   markupPack() {
     const defineHaven = (cellId: number) => {
-      const waterCells = neighbors[cellId].filter((index: number) => isWater(index, pack));
-      const distances = waterCells.map((neibCellId: number) => distanceSquared(cells.p[cellId], cells.p[neibCellId]));
+      const waterCells = listOf(neighbors, cellId).filter((index: number) => isWater(index, pack));
+      const distances = waterCells.map((neibCellId: number) =>
+        distanceSquared(cellPoint(cells, cellId), cellPoint(cells, neibCellId))
+      );
       const closest = distances.indexOf(Math.min.apply(Math, distances));
 
       haven[cellId] = waterCells[closest];
@@ -182,7 +188,8 @@ class FeatureModule {
       return [startCell, featureVertices];
 
       function findOnBorderCell(firstCell: number) {
-        const isOnBorder = (cellId: number) => borderCells[cellId] || neighbors[cellId].some(ofDifferentType);
+        const isOnBorder = (cellId: number) =>
+          Boolean(borderCells[cellId]) || listOf(neighbors, cellId).some(ofDifferentType);
         if (isOnBorder(firstCell)) return firstCell;
 
         const startCell = cells.i.filter(ofSameType).find(isOnBorder);
@@ -193,7 +200,9 @@ class FeatureModule {
       }
 
       function getFeatureVertices(startCell: number) {
-        const startingVertex = cells.v[startCell].find((v: number) => vertices.c[v].some(ofDifferentType));
+        const startingVertex = cellVertices(cells, startCell).find((v: number) =>
+          vertexCells(vertices, v).some(ofDifferentType)
+        );
         if (startingVertex === undefined) throw new Error(`Markup: startingVertex for cell ${startCell} is not found`);
 
         return connectVertices({
@@ -223,7 +232,7 @@ class FeatureModule {
       const type = land ? "island" : border ? "ocean" : "lake";
       const [startCell, featureVertices] = getCellsData(type, firstCell);
       const points = clipPoly(
-        featureVertices.map((vertex: number) => vertices.p[vertex]),
+        featureVertices.map((vertex: number) => vertexPoint(vertices, vertex)),
         options.map.graph.width,
         options.map.graph.height
       );
@@ -280,7 +289,8 @@ class FeatureModule {
         const cellId = queue.pop() as number;
         if (borderCells[cellId]) border = true;
 
-        for (const neighborId of neighbors[cellId]) {
+        for (let k = neighbors.offsets[cellId]; k < neighbors.offsets[cellId + 1]; k++) {
+          const neighborId = neighbors.values[k];
           const isNeibLand = isLand(neighborId, pack);
 
           if (land && !isNeibLand) {

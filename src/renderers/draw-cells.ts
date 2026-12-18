@@ -1,4 +1,5 @@
 import { Grid } from "@/model/graph/grid-generator";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { writeIndexes } from "@/renderers/indexes";
 import type { Layer } from "@/renderers/layer";
@@ -30,7 +31,7 @@ function reconcileIndexes({ root, bounds }: ViewportRenderContext): void {
   if (!show || !Layers.isOn("cells")) return void group.replaceChildren();
 
   const cellIds = (isGridMode() ? grid.cells.i : pack.cells.i) as ArrayLike<number>;
-  const points = isGridMode() ? grid.points : pack.cells.p;
+  const point = (cell: number) => (isGridMode() ? grid.points[cell] : cellPoint(pack.cells, cell));
   const spacing = grid.spacing || 10;
   const fontSize = rn(spacing * size, 2);
   const margin = spacing + fontSize * Math.max(Math.abs(dx), Math.abs(dy));
@@ -39,7 +40,7 @@ function reconcileIndexes({ root, bounds }: ViewportRenderContext): void {
   const markup: string[] = [];
   for (let i = 0; i < cellIds.length; i++) {
     const cellId = cellIds[i];
-    const [x, y] = points[cellId];
+    const [x, y] = point(cellId);
     if (x < x0 - margin || x > x1 + margin || y < y0 - margin || y > y1 + margin) continue;
     markup.push(`<text x="${x}" y="${y}">${cellId}</text>`);
   }

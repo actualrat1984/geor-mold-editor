@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toLists, toXY } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/types/global";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -55,20 +56,20 @@ beforeEach(() => {
   globalThis.pack = {
     cells: {
       h: new Uint8Array(4).fill(30),
-      v: [[], [], [], [0, 1, 2]],
-      p: [
+      v: toLists([[], [], [], [0, 1, 2]]),
+      xy: toXY([
         [100, 100],
         [100, 101],
         [101, 100],
         [2, 2]
-      ]
+      ])
     },
     vertices: {
-      p: [
+      xy: toXY([
         [0, 0],
         [1, 0],
         [0, 1]
-      ]
+      ])
     }
   } as unknown as typeof pack;
   Dialog.open("parentDialog");
@@ -139,8 +140,8 @@ describe("PaintEditor", () => {
   it("paints the whole path of a fast swipe, not only where the pointer events landed", async () => {
     vi.spyOn(Pack, "findAll").mockImplementation(x => [Math.floor(x / 10)]); // one cell per 10px column
     pack.cells.h = new Uint8Array(7).fill(30);
-    pack.cells.v = Array.from({ length: 7 }, () => [0, 1, 2]);
-    pack.cells.p = Array.from({ length: 7 }, () => [2, 2]);
+    pack.cells.v = toLists(Array.from({ length: 7 }, () => [0, 1, 2]));
+    pack.cells.xy = toXY(Array.from({ length: 7 }, (): [number, number] => [2, 2]));
     const onApply = vi.fn();
     PaintEditor.open(getOptions({ onApply })); // default radius 12: stamps every 6px
 
@@ -155,13 +156,13 @@ describe("PaintEditor", () => {
   });
 
   it.each([6, 20])("paints cells reached by a short movement with brush size %i", async radius => {
-    pack.cells.p = [
+    pack.cells.xy = toXY([
       [0, 0],
       [radius + 0.5, 0],
       [radius + 1.5, 0],
       [0, radius + 0.5]
-    ];
-    pack.cells.v = Array.from({ length: 4 }, () => [0, 1, 2]);
+    ]);
+    pack.cells.v = toLists(Array.from({ length: 4 }, () => [0, 1, 2]));
     const onApply = vi.fn();
     PaintEditor.open(getOptions({ onApply }));
     const size = document.getElementById("paintEditorBrush") as HTMLInputElement;
@@ -181,13 +182,13 @@ describe("PaintEditor", () => {
   });
 
   it("follows short turns and keeps the entire drag in one undo entry", async () => {
-    pack.cells.p = [
+    pack.cells.xy = toXY([
       [0, 0],
       [20.5, 0],
       [0, 20.5],
       [22, 0]
-    ];
-    pack.cells.v = Array.from({ length: 4 }, () => [0, 1, 2]);
+    ]);
+    pack.cells.v = toLists(Array.from({ length: 4 }, () => [0, 1, 2]));
     const onApply = vi.fn();
     PaintEditor.open(getOptions({ onApply }));
     const size = document.getElementById("paintEditorBrush") as HTMLInputElement;

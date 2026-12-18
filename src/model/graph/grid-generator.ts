@@ -7,6 +7,7 @@ import { SEA_LEVEL } from "@/utils/height-utils";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
 import { Lattice } from "./lattice";
+import { cellNeighbors, cellPolygon, type Lists, listCount, listOf } from "./mesh";
 import { calculateVoronoi } from "./voronoi";
 
 /** square pixels over the map, row by row, each holding the cell under its centre */
@@ -78,7 +79,7 @@ class GridModule {
     for (let checked = -1; checked !== cellId; ) {
       checked = cellId;
       // the boundary pseudo-points cut the walk along the map edge, there it looks a few rings around
-      const candidates = cells.b[checked] ? this.getRings(checked, EDGE_RINGS, cells.c) : cells.c[checked];
+      const candidates = cells.b[checked] ? this.getRings(checked, EDGE_RINGS, cells.c) : cellNeighbors(cells, checked);
       for (let i = 0; i < candidates.length; i++) {
         const candidate = candidates[i];
         const candidateDistance = (points[candidate][0] - x) ** 2 + (points[candidate][1] - y) ** 2;
@@ -100,10 +101,10 @@ class GridModule {
   }
 
   /** the cell and every cell up to the given number of neighbour steps away */
-  private getRings(cellId: number, rings: number, neighbors: number[][]): number[] {
+  private getRings(cellId: number, rings: number, neighbors: Lists): number[] {
     // a visit stamps the cells it reaches, so no visited list is searched or allocated
-    if (this.visited.length < neighbors.length || this.visit === 0xffffffff) {
-      this.visited = new Uint32Array(neighbors.length);
+    if (this.visited.length < listCount(neighbors) || this.visit === 0xffffffff) {
+      this.visited = new Uint32Array(listCount(neighbors));
       this.visit = 0;
     }
     const visit = ++this.visit;
@@ -114,9 +115,8 @@ class GridModule {
     for (let ring = 0, start = 0; ring < rings; ring++) {
       const end = found.length; // the previous ring is found[start..end)
       for (let i = start; i < end; i++) {
-        const cellNeighbors = neighbors[found[i]];
-        for (let j = 0; j < cellNeighbors.length; j++) {
-          const neighborId = cellNeighbors[j];
+        for (let j = neighbors.offsets[found[i]]; j < neighbors.offsets[found[i] + 1]; j++) {
+          const neighborId = neighbors.values[j];
           if (visited[neighborId] === visit) continue;
           visited[neighborId] = visit;
           found.push(neighborId);
@@ -164,7 +164,7 @@ class GridModule {
 
   /** cell polygon points */
   getPolygon(cellId: number, graph: GridGraph = grid): Point[] {
-    return graph.cells.v[cellId].map(vertexId => graph.vertices.p[vertexId]);
+    return cellPolygon(graph.cells, graph.vertices, cellId);
   }
 
   /** the lattice step that makes each cell cover the same area */
@@ -184,7 +184,7 @@ class GridModule {
         cells.t[i] = -1;
         cells.f[i] = featureId;
 
-        for (const n of cells.c[i]) {
+        for (const n of cellNeighbors(cells, i)) {
           if (!lakeCells.includes(n)) cells.t[n] = 1; // the lake shore is a coastline now
         }
       }
@@ -205,7 +205,7 @@ class GridModule {
 
     for (const i of cells.i) {
       if (b[i] || h[i] < SEA_LEVEL) continue;
-      if (c[i].some(n => h[n] < h[i])) continue;
+      if (listOf(c, i).some(n => h[n] < h[i])) continue;
 
       let deep = true;
       const threshold = h[i] + elevationLimit;
@@ -217,7 +217,7 @@ class GridModule {
       while (deep && queue.length) {
         const q = queue.pop() as number;
 
-        for (const n of c[q]) {
+        for (const n of listOf(c, q)) {
           if (checked[n] === i + 1) continue;
           if (h[n] >= threshold) continue;
           if (h[n] < SEA_LEVEL || drainsAt[n] <= threshold) {
@@ -236,7 +236,7 @@ class GridModule {
         for (const n of visited) if (drainsAt[n] > threshold) drainsAt[n] = threshold;
         continue;
       }
-      const lakeCells = [i, ...c[i].filter(n => h[n] === h[i])];
+      const lakeCells = [i, ...listOf(c, i).filter(n => h[n] === h[i])];
       for (const cell of lakeCells) h[cell] = 19;
       lakes.push(lakeCells);
     }
@@ -256,14 +256,14 @@ class GridModule {
       cells.h[thresholdCellId] = 19;
       cells.t[thresholdCellId] = -1;
       cells.f[thresholdCellId] = oceanFeatureId;
-      for (const c of cells.c[thresholdCellId]) {
+      for (const c of cellNeighbors(cells, thresholdCellId)) {
         if (cells.h[c] >= SEA_LEVEL) cells.t[c] = 1; // mark as coastline
       }
 
       const queue = [lakeCellId];
       cells.f[lakeCellId] = oceanFeatureId;
       while (queue.length) {
-        for (const n of cells.c[queue.pop()!]) {
+        for (const n of cellNeighbors(cells, queue.pop()!)) {
           if (cells.f[n] !== lakeFeatureId) continue;
           cells.f[n] = oceanFeatureId;
           queue.push(n);
@@ -276,10 +276,10 @@ class GridModule {
       const lakeFeatureId = cells.f[i];
       if (features[lakeFeatureId].type !== "lake") continue; // not a lake
 
-      check_neighbours: for (const c of cells.c[i]) {
+      check_neighbours: for (const c of cellNeighbors(cells, i)) {
         if (cells.t[c] !== 1 || cells.h[c] > LIMIT) continue; // water cannot break this
 
-        for (const n of cells.c[c]) {
+        for (const n of cellNeighbors(cells, c)) {
           const ocean = cells.f[n];
           if (features[ocean].type !== "ocean") continue; // not an ocean
           removeLake(i, c, lakeFeatureId, ocean);

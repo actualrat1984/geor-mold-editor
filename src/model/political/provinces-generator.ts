@@ -1,6 +1,7 @@
 import Alea from "alea";
 import { max } from "d3";
 import type { Label } from "@/model/annotations/labels-generator";
+import { cellNeighbors } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
@@ -196,7 +197,7 @@ class ProvinceModule {
     while (queue.length) {
       const { e, p, province, state } = queue.pop();
 
-      cells.c[e].forEach(e => {
+      cellNeighbors(cells, e).forEach(e => {
         if (isProvinceCellLocked(e)) return; // do not overwrite cell of locked provinces
 
         const land = cells.h[e] >= 20;
@@ -219,7 +220,7 @@ class ProvinceModule {
       if (cells.burg[i]) continue; // do not overwrite burgs
       if (isProvinceCellLocked(i)) continue; // do not overwrite cell of locked provinces
 
-      const neibs = cells.c[i]
+      const neibs = cellNeighbors(cells, i)
         .filter(c => cells.state[c] === cells.state[i] && !isProvinceCellLocked(c))
         .map(c => provinceIds[c]);
       const adversaries = neibs.filter(c => c !== provinceIds[i]);
@@ -278,7 +279,7 @@ class ProvinceModule {
         while (queue.length) {
           const { e, p } = queue.pop();
 
-          cells.c[e].forEach(nextCellId => {
+          cellNeighbors(cells, e).forEach(nextCellId => {
             if (provinceIds[nextCellId]) return;
             const land = cells.h[nextCellId] >= 20;
             if (cells.state[nextCellId] && cells.state[nextCellId] !== s.i) return;
@@ -351,7 +352,7 @@ class ProvinceModule {
           while (passableQueue.length) {
             const current = passableQueue.pop() as number;
             if (current === to) return true; // way is found
-            cells.c[current].forEach(c => {
+            cellNeighbors(cells, current).forEach(c => {
               if (passed[c] === stamp || cells.h[c] < 20 || cells.state[c] !== state) return;
               passableQueue.push(c);
               passed[c] = stamp;
@@ -483,7 +484,7 @@ class ProvinceModule {
     states[state].provinces = [...(states[state].provinces ?? []), i];
 
     cells.province[center] = i;
-    for (const cell of cells.c[center])
+    for (const cell of cellNeighbors(cells, center))
       if (cells.h[cell] >= 20 && cells.state[cell] === state && !isCenter(cell)) cells.province[cell] = i;
     Pack.markChanged();
     this.getPoles();

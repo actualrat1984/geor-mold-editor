@@ -1,3 +1,5 @@
+import { type Lists, listOf } from "@/model/graph/mesh";
+
 // Cut-and-paste of heights: moves cells onto their targets and stitches the seams, see docs/prd/heightmap-move-tool.md
 
 const SMOOTH_PASSES = 4; // remove the streaks the layer-by-layer fill leaves in a vacated area
@@ -10,7 +12,7 @@ interface MoveOptions {
 /** heights after moving each source cell onto its target (-1 = off the map) */
 export function moveHeights(
   base: Uint8Array,
-  neighbors: number[][],
+  neighbors: Lists,
   sources: ArrayLike<number>,
   targets: ArrayLike<number>,
   { feather, copy }: MoveOptions
@@ -40,7 +42,7 @@ export function moveHeights(
 }
 
 /** vacated cells take the mean of their filled neighbours, ring by ring from the cells around them */
-function fillHole(values: Float32Array, base: Uint8Array, neighbors: number[][], hole: ArrayLike<number>): void {
+function fillHole(values: Float32Array, base: Uint8Array, neighbors: Lists, hole: ArrayLike<number>): void {
   const UNFILLED = 1;
   const QUEUED = 2;
   const FILLED = 3;
@@ -50,7 +52,7 @@ function fillHole(values: Float32Array, base: Uint8Array, neighbors: number[][],
   const known = (cell: number) => state[cell] === 0 || state[cell] === FILLED;
   let layer: number[] = [];
   for (let i = 0; i < hole.length; i++) {
-    if (!neighbors[hole[i]].some(known)) continue;
+    if (!listOf(neighbors, hole[i]).some(known)) continue;
     state[hole[i]] = QUEUED;
     layer.push(hole[i]);
   }
@@ -59,7 +61,7 @@ function fillHole(values: Float32Array, base: Uint8Array, neighbors: number[][],
   const average = (cell: number, isUsed: (neighbor: number) => boolean): number => {
     let sum = 0;
     let count = 0;
-    for (const neighbor of neighbors[cell]) {
+    for (const neighbor of listOf(neighbors, cell)) {
       if (!isUsed(neighbor)) continue;
       sum += values[neighbor];
       count++;
@@ -76,7 +78,7 @@ function fillHole(values: Float32Array, base: Uint8Array, neighbors: number[][],
       filled.push(cell);
     });
     for (const cell of layer) {
-      for (const neighbor of neighbors[cell]) {
+      for (const neighbor of listOf(neighbors, cell)) {
         if (state[neighbor] !== UNFILLED) continue;
         state[neighbor] = QUEUED;
         next.push(neighbor);
@@ -98,16 +100,16 @@ function fillHole(values: Float32Array, base: Uint8Array, neighbors: number[][],
 }
 
 /** distance in rings from the edge of the pasted area, up to `count`; 0 deeper inside and outside */
-function getEdgeRings(inside: Uint8Array, cells: number[], neighbors: number[][], count: number): Uint8Array {
+function getEdgeRings(inside: Uint8Array, cells: number[], neighbors: Lists, count: number): Uint8Array {
   const rings = new Uint8Array(inside.length);
   if (!count) return rings;
 
-  let layer = cells.filter(cell => neighbors[cell].some(neighbor => !inside[neighbor]));
+  let layer = cells.filter(cell => listOf(neighbors, cell).some(neighbor => !inside[neighbor]));
   for (let ring = 1; ring <= count && layer.length; ring++) {
     for (const cell of layer) rings[cell] = ring;
     const next: number[] = [];
     for (const cell of layer) {
-      for (const neighbor of neighbors[cell]) {
+      for (const neighbor of listOf(neighbors, cell)) {
         if (!inside[neighbor] || rings[neighbor]) continue;
         rings[neighbor] = ring + 1; // claimed now, written again when its ring is reached
         next.push(neighbor);

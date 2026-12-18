@@ -1,3 +1,4 @@
+import { cellNeighbors, cellVertices, vertexCells, vertexNeighbors, vertexPoint } from "@/model/graph/mesh";
 import { clipPoly } from "@/utils/common-utils";
 import { log } from "@/utils/logger";
 
@@ -38,11 +39,13 @@ class OceanModule {
 
       // keep every n-th point, n growing with the distance from the coast, but never drop a border vertex
       const relax = 1 + t * -2;
-      const relaxed = chain.filter((v, index) => !(index % relax) || vertices.c[v].some((c: number) => c >= pointsN));
+      const relaxed = chain.filter(
+        (v, index) => !(index % relax) || vertexCells(vertices, v).some((c: number) => c >= pointsN)
+      );
       if (relaxed.length < 4) continue;
 
       const ring = clipPoly(
-        relaxed.map(v => vertices.p[v]),
+        relaxed.map(v => vertexPoint(vertices, v)),
         options.map.graph.width,
         options.map.graph.height
       );
@@ -54,8 +57,9 @@ class OceanModule {
 
     /** find the vertex of cell `i` to start tracing from: a map border one, or one facing shallower water */
     function findStart(i: number, t: number): number | undefined {
-      if (cells.b[i]) return cells.v[i].find((v: number) => vertices.c[v].some((c: number) => c >= pointsN));
-      return cells.v[i][cells.c[i].findIndex((c: number) => cells.t[c] < t || !cells.t[c])];
+      if (cells.b[i])
+        return cellVertices(cells, i).find((v: number) => vertexCells(vertices, v).some((c: number) => c >= pointsN));
+      return cellVertices(cells, i)[cellNeighbors(cells, i).findIndex((c: number) => cells.t[c] < t || !cells.t[c])];
     }
 
     /** walk the border of the `t` area from `start` back to itself, collecting the vertices */
@@ -66,10 +70,10 @@ class OceanModule {
         const prev = chain[chain.length - 1];
         chain.push(current);
 
-        const c = vertices.c[current]; // cells adjacent to the vertex
+        const c = vertexCells(vertices, current); // cells adjacent to the vertex
         for (const cell of c) if (cells.t[cell] === t) used[cell] = 1;
 
-        const v = vertices.v[current]; // neighbouring vertices
+        const v = vertexNeighbors(vertices, current); // neighbouring vertices
         const c0 = !cells.t[c[0]] || cells.t[c[0]] === t - 1;
         const c1 = !cells.t[c[1]] || cells.t[c[1]] === t - 1;
         const c2 = !cells.t[c[2]] || cells.t[c[2]] === t - 1;
