@@ -117,6 +117,7 @@ function prepareMapData(viewOnly = false): string {
   Layers.get("trade").find(cloneEl)?.replaceChildren(); // always remove transient trade animations
   cloneEl.querySelector("#journeyOverlay")?.remove(); // transient journey path-editing handles
   cloneEl.querySelector("#journeyTravel")?.remove(); // transient journey travel animation
+  cloneEl.querySelector("#georHit")?.remove(); // the pointer target WebGL2 maps add under the map content
 
   const serializedSVG = new XMLSerializer().serializeToString(cloneEl);
 

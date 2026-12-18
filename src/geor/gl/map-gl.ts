@@ -17,6 +17,9 @@ import { log } from "@/utils/logger";
 import { groupCells, groupInstances, visibleRanges, type Zone } from "./zones";
 
 const MAP_CLASS = "geor-gl";
+// With the SVG ocean, land and states hidden, nothing inside #viewbox would lie under the pointer, so the map's
+// click, right-click and editing handlers (add a state, assign cells...) would never fire: this rect takes their place
+const HIT_ID = "georHit";
 const TEX_WIDTH = 2048;
 const ATLAS_CELL = 128; // px per relief symbol in the atlas
 const ATLAS_COLUMNS = 16;
@@ -329,7 +332,8 @@ class MapGL {
       const style = document.head.appendChild(document.createElement("style"));
       style.textContent = `svg#map.${MAP_CLASS} { background: transparent !important; }
         ${HIDDEN.map(id => `svg#map.${MAP_CLASS} ${id}`).join(", ")} { display: none !important; }
-        svg#map.${MAP_CLASS} #vignette, svg#map.${MAP_CLASS} #fogging, svg#map.${MAP_CLASS} #debug { pointer-events: none; }`;
+        svg#map.${MAP_CLASS} #vignette, svg#map.${MAP_CLASS} #fogging, svg#map.${MAP_CLASS} #debug { pointer-events: none; }
+        svg#map:not(.${MAP_CLASS}) #${HIT_ID} { display: none; }`;
       svg.classList.add(MAP_CLASS);
       this.cssW = svg.clientWidth || window.innerWidth;
       this.cssH = svg.clientHeight || window.innerHeight;
@@ -692,8 +696,25 @@ class MapGL {
     return this.cachedStyle;
   }
 
+  /** The transparent rect under the map content that receives the pointer where the GPU paints */
+  private hitArea(): void {
+    const viewbox = document.getElementById("viewbox");
+    if (!viewbox) return;
+    const rect = document.getElementById(HIT_ID) ?? document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    if (!rect.id) {
+      rect.id = HIT_ID;
+      rect.setAttribute("fill", "none");
+      rect.setAttribute("pointer-events", "all");
+    }
+    if (viewbox.firstChild !== rect) viewbox.prepend(rect);
+    const { width, height } = options.map.graph;
+    if (rect.getAttribute("width") !== String(width)) rect.setAttribute("width", String(width));
+    if (rect.getAttribute("height") !== String(height)) rect.setAttribute("height", String(height));
+  }
+
   private draw(): void {
     if (!this.active || !pack?.cells?.i?.length) return;
+    this.hitArea();
     const started = performance.now();
     const gl = this.gl!;
     const canvas = this.canvas!;
@@ -862,6 +883,7 @@ class MapGL {
   /** An export copy paints the SVG layers again */
   prepareExport(clone: Element): void {
     clone.classList.remove(MAP_CLASS);
+    clone.querySelector(`#${HIT_ID}`)?.remove();
   }
 }
 
