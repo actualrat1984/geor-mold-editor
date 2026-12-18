@@ -61,6 +61,7 @@ import { isLand } from "@/utils/height-utils";
 import { sentences, t } from "@/utils/i18n";
 import { applyOption, ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
+import { areaOutline } from "@/utils/path-utils";
 import { errorText } from "@/utils/string-utils";
 
 const dialogId = "provincesEditor" as const;
@@ -726,7 +727,8 @@ function changePopulation(province: number): void {
 }
 
 function toggleFog(p: number, cl: DOMTokenList): void {
-  const path = select(Layers.get("provinces").find()).select(`#province${p}`).attr("d");
+  const drawn = select(Layers.get("provinces").find()).select<Element>(`#province${p}`).node();
+  const path = areaOutline(drawn, cell => pack.cells.province[cell], p);
   const id = `focusProvince${p}`;
   if (cl.contains("inactive")) fog(id, path);
   else unfog(id);
@@ -1436,7 +1438,7 @@ function highlightProvinceOnMergeHover(event: Event): void {
   if (!Layers.isOn("provinces")) return;
   const province = +(event.currentTarget as HTMLElement).dataset.id!;
   if (!province) return;
-  const d = select(Layers.get("provinces").find()).select(`#province${province}`).attr("d");
+  const d = select(Layers.get("provinces").find()).select<Element>(`#province${province}`).node()?.getAttribute("d");
   if (!d) return;
 
   provinceHighlightOff(event);

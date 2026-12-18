@@ -4,6 +4,7 @@ import { EXPENSES } from "@/data/expenses";
 import { CULTURE_TYPE_LABELS, EXPENSE_LABELS } from "@/data/id-labels";
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption } from "@/model/economy/corruption";
+import { cellPoint } from "@/model/graph/mesh";
 import { Pack } from "@/model/graph/pack-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Stability } from "@/model/political/stability";
@@ -46,7 +47,7 @@ import {
 import { checkbox } from "@/ui/elements/checkbox";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
 import { createAnnexMode } from "@/ui/map/annex-mode";
-import { highlightElement, highlightOutline } from "@/ui/map/highlight";
+import { highlightArea, highlightElement, highlightOutline } from "@/ui/map/highlight";
 import { applyDefaultViewboxEvents } from "@/ui/map/viewbox-events";
 import { zoomTo } from "@/ui/map/zoom";
 import { StatusLine } from "@/ui/status-line";
@@ -55,16 +56,33 @@ import { isLand } from "@/utils/height-utils";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
-import { getIsolines } from "@/utils/path-utils";
+import { areaOutline } from "@/utils/path-utils";
 import { errorText, escapeHtml } from "@/utils/string-utils";
 
-/** Resolve a state's SVG fill path, computing it on demand if WebGL2 deferred #statesBody */
+const stateElement = (stateId: number) =>
+  select(Layers.get("states").find()).select<Element>(`#state${stateId}`).node();
+
+/** The map-space box around a state's cells */
+function stateBox(stateId: number): { x: number; y: number; width: number; height: number } | null {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const { state } = pack.cells;
+  for (let cell = 0; cell < state.length; cell++) {
+    if (state[cell] !== stateId) continue;
+    const [x, y] = cellPoint(pack.cells, cell);
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return x0 <= x1 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+}
+
+/** A state's fill path, traced from its cells where WebGL2 draws #statesBody */
 function stateFillPath(stateId: number): string {
-  const existing = select(Layers.get("states").find()).select(`#state${stateId}`).attr("d");
-  if (existing) return existing;
-  return (
-    getIsolines(pack, cell => (pack.cells.state[cell] === stateId ? stateId : 0), { fill: true })[stateId]?.fill ?? ""
-  );
+  return areaOutline(stateElement(stateId), cell => pack.cells.state[cell], stateId);
 }
 
 const dialogId = "statesOverview" as const;
@@ -420,9 +438,14 @@ function renderDialog(): void {
     else if ($element.closest(".stateStability")) Controllers.StabilityOverview.open(stateId);
     else if (classList.contains("icon-book")) void Controllers.NotesEditor.open({ type: "state", id: stateId });
     else if (classList.contains("icon-pin")) toggleFog(stateId, classList);
-    else if (classList.contains("icon-target"))
-      highlightElement(select(Layers.get("states").find()).select(`#state${stateId}`).node() as Element, 4);
-    else if (classList.contains("icon-trash-empty")) void Controllers.StateEditor.remove(stateId);
+    else if (classList.contains("icon-target")) {
+      const drawn = stateElement(stateId);
+      if (drawn) highlightElement(drawn, 4);
+      else {
+        const box = stateBox(stateId); // WebGL2 draws the state: outline the box of its cells
+        if (box) highlightArea(box, 4);
+      }
+    } else if (classList.contains("icon-trash-empty")) void Controllers.StateEditor.remove(stateId);
     else if (classList.contains("icon-lock") || classList.contains("icon-lock-open"))
       updateLockStatus(stateId, classList);
     else if (stateId && !$element.closest("input:not([readonly]), select, [data-col='tags']"))
@@ -783,7 +806,7 @@ function stateChangeExpansionism(state: number, line: HTMLElement, value: string
 
 function toggleFog(state: number, cl: DOMTokenList): void {
   if (options.app.mode) return;
-  const path = select(Layers.get("states").find(document, "statesBody")).select(`#state${state}`).attr("d");
+  const path = stateFillPath(state);
   const id = `focusState${state}`;
   cl.contains("inactive") ? fog(id, path) : unfog(id);
   cl.toggle("inactive");

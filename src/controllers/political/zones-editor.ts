@@ -29,6 +29,7 @@ import { unique } from "@/utils/array-utils";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
+import { areaOutline } from "@/utils/path-utils";
 import { errorText } from "@/utils/string-utils";
 
 const dialogId = "zonesEditor" as const;
@@ -419,7 +420,9 @@ function toggleFog(zone: Zone, cl: DOMTokenList): void {
   cl.toggle("inactive");
 
   if (inactive) {
-    const path = select(Layers.get("zones").find()).select(`#zone${zone.i}`).attr("d");
+    const drawn = select(Layers.get("zones").find()).select<Element>(`#zone${zone.i}`).node();
+    const cells = new Set(zone.cells);
+    const path = areaOutline(drawn, cell => (cells.has(cell) ? zone.i : 0), zone.i);
     fog(`focusZone${zone.i}`, path);
   } else {
     unfog(`focusZone${zone.i}`);
