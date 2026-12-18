@@ -16,7 +16,7 @@ import { boxSideAt, type DetailBox } from "./detail";
 export { boxSideAt, type DetailBox };
 
 const MAX_SIDE = 160;
-const MAX_CELLS = 4_000_000; // past this the browser runs short of memory while rebuilding
+const MAX_CELLS = 2_250_000; // measured on the planet: 2.2M cells used 3.8 GB of the tab's ~4 GB, 4M crashed it
 const TARGETS_KM = [16, 8, 4, 2, 1, 0.5, 0.25];
 
 let overlay: HTMLDivElement | null = null;

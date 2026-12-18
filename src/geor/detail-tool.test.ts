@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Options } from "@/model/options/options-model";
+import { mapSchema } from "@/model/options/options-schema";
 import { boxSideAt, estimateAdded, remapOrigin } from "./detail-tool";
 
 describe("Ge'or Add detail", () => {
+  it("keeps the finest box a user can add when the map is saved and loaded", () => {
+    const graph = { ...Options.getDefaultOptions().map.graph, refine: [[0, 0, 10, 10, 160]] };
+    expect(mapSchema.shape.graph.safeParse(graph).success).toBe(true);
+  });
+
   it("splits only the land inside a box, keeps every cell outside it and counts what it adds", () => {
     const previous = { options: globalThis.options, grid: globalThis.grid, pack: globalThis.pack };
     try {

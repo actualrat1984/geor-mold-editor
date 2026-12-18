@@ -184,6 +184,7 @@ export function refineLand(
     const parent = Grid.findCell(px, py);
     if (grid.cells.h[parent] < 20) return false;
     const [gx, gy] = grid.points[parent];
+    if (!spread) return grid.spacing / fineSide(gx, gy) < Math.max(sx, sy); // maps saved before keep their cells
     if (Math.abs(px - gx) > grid.spacing * 0.48 || Math.abs(py - gy) > grid.spacing * 0.48) return false;
     const target = subSet.has(idx) ? Math.max(sx, sy) / 3 : Math.max(sx, sy);
     return grid.spacing / fineSide(gx, gy) < target;
